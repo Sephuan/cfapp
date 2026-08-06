@@ -1,0 +1,182 @@
+.native-cf-page { width: 100%; max-width: min(1380px, 100%); min-width: 0; box-sizing: border-box; }
+.native-cf-page .card { padding: 1.35rem 1.55rem; }
+.native-table-card { min-width: 0; max-width: 100%; overflow: hidden; }
+.native-page-head {
+  display: flex; align-items: flex-end; justify-content: space-between; gap: 1rem;
+  padding-bottom: 0.85rem; margin-bottom: 0.9rem; border-bottom: 1px solid var(--border);
+}
+.native-page-head h1 {
+  margin: 0; font-family: var(--font-display); font-size: 1.55rem; font-style: italic; line-height: 1.15;
+}
+.native-page-kicker { display: block; color: var(--accent); font-size: 0.72rem; font-weight: 700; margin-bottom: 0.15rem; }
+.native-page-note { max-width: 55%; color: var(--muted); font-size: 0.78rem; font-style: italic; text-align: right; overflow-wrap: anywhere; }
+
+.native-toolbar {
+  min-height: 42px; display: flex; align-items: center; gap: 0.45rem; margin-bottom: 0.8rem;
+  color: var(--muted); font-size: 0.8rem;
+}
+.native-toolbar input, .native-submit-controls select {
+  min-width: 0; border: 1px solid var(--border); border-radius: 5px; background: var(--surface); color: var(--text);
+  padding: 0.48rem 0.65rem; font: inherit;
+}
+.native-toolbar input { width: min(330px, 48vw); }
+.native-toolbar input:focus, .native-submit-controls select:focus { outline: 1px solid var(--accent); border-color: var(--accent); }
+.native-toolbar button {
+  min-width: 36px; height: 36px; padding: 0 0.7rem; border: 1px solid var(--border); border-radius: 5px;
+  background: var(--surface); color: var(--text); cursor: pointer; font: inherit;
+}
+.native-toolbar button:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); }
+.native-toolbar button:disabled { opacity: 0.4; cursor: default; }
+.native-toolbar-spacer { flex: 1; }
+.native-watch { color: var(--accent); font-weight: 650; }
+
+.native-table-wrap {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  -webkit-overflow-scrolling: touch;
+}
+.native-table {
+  width: max-content;
+  min-width: 100%;
+  border-collapse: collapse;
+  font-size: 0.78rem;
+  white-space: nowrap;
+}
+.native-table th, .native-table td { padding: 0.52rem 0.65rem; border-bottom: 1px solid var(--border); text-align: left; }
+.native-table th { position: sticky; top: 0; z-index: 1; background: var(--code-bg); color: var(--muted); font-weight: 700; }
+.native-table tbody tr:last-child td { border-bottom: 0; }
+.native-table tbody tr:hover td { background: color-mix(in srgb, var(--accent) 5%, var(--surface)); }
+.native-table tbody tr.is-watched td { background: color-mix(in srgb, var(--accent) 9%, var(--surface)); }
+.native-rank { color: var(--muted); font-variant-numeric: tabular-nums; }
+.native-handle { color: var(--text); font-weight: 650; }
+.cell-ok { color: var(--ok); font-weight: 700; }
+.cell-err { color: var(--err); }
+.cell-empty { color: var(--muted); opacity: 0.45; }
+.native-empty { padding: 2rem; text-align: center; color: var(--muted); font-size: 0.85rem; font-style: italic; }
+.verdict-pill { display: inline-block; padding: 0.08rem 0.38rem; border-radius: 3px; font-weight: 700; font-size: 0.7rem; }
+.verdict-pill.ok { color: var(--ok); background: color-mix(in srgb, var(--ok) 12%, transparent); }
+.verdict-pill.err { color: var(--err); background: color-mix(in srgb, var(--err) 10%, transparent); }
+.verdict-pill.pending { color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, transparent); }
+
+.native-submit-controls { display: grid; grid-template-columns: minmax(180px, 0.8fr) minmax(250px, 1.4fr) auto; gap: 0.65rem; align-items: end; margin-bottom: 0.75rem; }
+.native-submit-controls label { min-width: 0; display: flex; flex-direction: column; gap: 0.2rem; color: var(--muted); font-size: 0.75rem; font-weight: 600; }
+.native-submit-controls select { width: 100%; height: 40px; }
+.native-submit-button {
+  height: 40px; min-width: 112px; padding: 0 1.25rem;
+  display: inline-flex; align-items: center; justify-content: center;
+  border: 1px solid var(--accent); border-radius: 999px;
+  background: var(--accent); color: var(--surface); cursor: pointer;
+  font: 700 0.82rem/1 var(--font-body);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--surface) 22%, transparent),
+              0 2px 5px color-mix(in srgb, var(--accent) 24%, transparent);
+  transition: background 0.12s, border-color 0.12s, box-shadow 0.12s, transform 0.08s;
+}
+.native-submit-button:hover:not(:disabled) {
+  background: var(--accent-hover); border-color: var(--accent-hover); transform: translateY(-1px);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--surface) 22%, transparent),
+              0 4px 9px color-mix(in srgb, var(--accent) 28%, transparent);
+}
+.native-submit-button:active:not(:disabled) { transform: translateY(0); box-shadow: inset 0 1px 2px color-mix(in srgb, #000 18%, transparent); }
+.native-submit-button:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.native-submit-button:disabled { opacity: 0.48; cursor: not-allowed; box-shadow: none; }
+.native-submit .code-wrap,
+.native-submit .code-ta { min-height: clamp(620px, 68vh, 960px); }
+.native-submit-foot { display: flex; justify-content: space-between; gap: 1rem; margin-top: 0.45rem; color: var(--muted); font-size: 0.7rem; font-style: italic; }
+.native-submit-verifier-backdrop {
+  position: fixed; inset: 64px 0 56px; z-index: 90;
+  display: grid; place-items: center; padding: 1rem;
+  background: rgba(20, 16, 12, 0.46); backdrop-filter: blur(3px);
+}
+.native-submit-verifier {
+  width: min(680px, calc(100vw - 2rem));
+  height: min(420px, calc(100vh - 152px));
+  display: flex; flex-direction: column;
+  border: 1px solid var(--border); border-radius: 7px;
+  background: #fff; overflow: hidden; box-shadow: 0 18px 54px rgba(0,0,0,0.28);
+}
+.native-submit-verifier > header {
+  height: 38px; display: flex; align-items: center; justify-content: space-between;
+  padding: 0 0.55rem 0 0.75rem; border-bottom: 1px solid var(--border);
+  background: var(--code-bg); color: var(--muted); font-size: 0.76rem; font-weight: 650;
+}
+.native-submit-verifier > header button {
+  width: 28px; height: 28px; padding: 0; border: 0; background: transparent;
+  color: var(--muted); font: inherit; font-size: 1.05rem; cursor: pointer;
+}
+.native-submit-verifier > header button:hover { color: var(--err); }
+.native-submit-verifier-loading {
+  flex: 1;
+  display: grid;
+  place-items: center;
+  padding: 1rem;
+  color: var(--muted);
+  font-size: 0.78rem;
+  background: #fff;
+}
+.native-submit-verifier-frame {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  opacity: 0;
+  pointer-events: none;
+}
+.native-submit-verifier-frame.is-ready {
+  position: static;
+  width: auto;
+  height: auto;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  opacity: 1;
+  pointer-events: auto;
+}
+/* Display the real Codeforces page; the modal owns the centering. */
+.native-submit-verifier webview,
+.native-submit-verifier iframe {
+  display: block;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  border: 0;
+  background: #fff;
+}
+.native-result { margin-top: 0.7rem; padding: 0.58rem 0.75rem; border: 1px solid var(--border); border-radius: 5px; font-size: 0.8rem; word-break: break-word; }
+.native-result.ok { color: var(--ok); border-color: color-mix(in srgb, var(--ok) 45%, var(--border)); background: color-mix(in srgb, var(--ok) 7%, transparent); }
+.native-result.err { color: var(--err); border-color: color-mix(in srgb, var(--err) 45%, var(--border)); background: color-mix(in srgb, var(--err) 7%, transparent); }
+.native-result.busy { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 45%, var(--border)); }
+
+/* Explanation shown instead of a submit affordance in the browser build (see
+   CfSubmitUnsupported). Borrows the .native-result token recipe above, but is
+   a multi-paragraph block rather than a one-line status, so it gets its own
+   spacing and a warning tint. */
+.native-notice {
+  margin: 0.7rem 0; padding: 0.7rem 0.85rem;
+  border: 1px solid color-mix(in srgb, var(--err) 40%, var(--border));
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--err) 6%, transparent);
+  font-size: 0.8rem; line-height: 1.55;
+}
+.native-notice strong { display: block; margin-bottom: 0.35rem; color: var(--err); }
+.native-notice p { margin: 0.35rem 0 0; color: var(--muted); }
+.native-notice p:first-of-type { margin-top: 0; }
+
+@media (max-width: 760px) {
+  .native-cf-page { padding-left: 0.65rem; padding-right: 0.65rem; }
+  .native-cf-page .card { padding: 0.9rem 0.75rem; }
+  .native-page-head { align-items: flex-start; }
+  .native-page-note { max-width: 45%; }
+  .native-submit-controls { grid-template-columns: 1fr; }
+  .native-submit-button { width: 100%; }
+  .native-submit .code-wrap,
+  .native-submit .code-ta { min-height: clamp(540px, 68vh, 760px); }
+  .native-submit-foot { flex-direction: column; gap: 0.2rem; }
+  .native-toolbar { flex-wrap: wrap; }
+  .native-toolbar input { flex: 1; width: auto; }
+  .native-pagination .native-toolbar-spacer { display: none; }
+}
