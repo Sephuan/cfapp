@@ -15,6 +15,7 @@ export type NativeSubmitSeed = {
 };
 
 export type SubmissionWatch = {
+  attemptId: number;
   contestId: number;
   problemIndex: string;
   startedAt: number;
@@ -381,7 +382,7 @@ export function NativeSubmissionsPage({
 
   useEffect(() => {
     if (watch) setPage(1);
-  }, [watch?.contestId, watch?.problemIndex, watch?.startedAt]);
+  }, [watch?.attemptId, watch?.contestId, watch?.problemIndex, watch?.startedAt]);
 
   useEffect(() => {
     let cancelled = false;
@@ -421,7 +422,7 @@ export function NativeSubmissionsPage({
       cancelled = true;
       if (pollTimer) clearTimeout(pollTimer);
     };
-  }, [contest.id, page, refreshTick, pollTick, watch?.contestId, watch?.problemIndex, watch?.startedAt]);
+  }, [contest.id, page, refreshTick, pollTick, watch?.attemptId, watch?.contestId, watch?.problemIndex, watch?.startedAt]);
 
   const isWatchedSubmission = (submission: SubmissionResult) => !!watch &&
     submission.contestId === watch.contestId &&

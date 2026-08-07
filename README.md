@@ -2,7 +2,14 @@
 
 A Codeforces client with a polished web UI: contest/problem browser, server-rendered LaTeX (KaTeX), inline AI translation with persistent annotations, optional auto-translate (full / section / paragraph) with rate limits, statement export and image copy, a syntax-highlighted code editor with autosave, native standings and submission-history pages, an interactive stats dashboard, per-role fonts (including custom uploads), color themes and translation-annotation palettes, and an embedded Codeforces verification flow for real submissions.
 
-## What's new in 1.3.5
+## What's new in 1.3.6
+
+- **Reliable contest submissions**: all submit flows now open Codeforces' contest-scoped `/contest/{id}/submit` endpoint, which works consistently during active contests as well as after they finish. The selected problem is preserved for both native API mode and the persistent webview.
+- **No premature My submissions jump**: the app no longer treats any generic status URL as proof of success. A native submission completes only after the current attempt has filled the form, dispatched the real Codeforces submit click, and reached that contest's exact My submissions page.
+- **Safer verdict tracking**: submission watches start at the real click time, are isolated by attempt ID, survive closing the verifier after dispatch, and ignore delayed events from canceled or superseded attempts.
+- **Submission URL hardening**: strict parsed URL checks reject wrong contests, status pages, lookalike hosts, and query/fragment bait. Focused Bun tests cover direct Codeforces and same-origin `/cf/` proxy URLs.
+
+## Previous highlights (1.3.5)
 
 - **Hierarchical navigation**: the topbar Back『‹』button steps up the page structure level by level (problem statement → problem list → contest list), and the Home『⌂』button jumps straight to the contest list from any depth. When you open Settings or Stats from a problem, Back returns you to that problem — never to a Standings / Submit / My-subs tab you merely passed through. The bottom "Main" tab still pops the most recent content page from history.
 - **Statement sharing**: copy a rendered statement directly to the image clipboard, save it as PNG, or open a zoomable PDF preview before saving. Image export keeps the active light/dark theme and translation-annotation palette, expands collapsed annotations, and locks page scrolling while rendering without imposing a total-pixel cap.

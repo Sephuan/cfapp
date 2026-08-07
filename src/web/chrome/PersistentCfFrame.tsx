@@ -29,6 +29,8 @@ function toProxyUrl(u: string): string {
   }
 }
 
+type SubmitDispatchEvent = { attemptId: number; receivedAt: number };
+
 type FrameProps = {
   url: string | null;
   active: boolean;
@@ -37,14 +39,17 @@ type FrameProps = {
   embedded?: boolean;
   onNavStateChange?: () => void;
   onUrlChange?: (url: string) => void;
+  onSubmitDispatched?: (event: SubmitDispatchEvent) => void;
 };
 
 // ---------- Electron: <webview> ----------
 const WebviewFrame = React.forwardRef<CfFrameHandle, FrameProps>(
-  function WebviewFrame({ url, active, reloadKey, zoomStorageId, embedded = false, onNavStateChange, onUrlChange }, ref) {
+  function WebviewFrame({ url, active, reloadKey, zoomStorageId, embedded = false, onNavStateChange, onUrlChange, onSubmitDispatched }, ref) {
   const wvRef = useRef<any>(null);
   const zoomKey = frameZoomStorageKey(zoomStorageId);
   const zoomRef = useRef<number>(readStoredZoom(zoomKey));
+  const onSubmitDispatchedRef = useRef(onSubmitDispatched);
+  onSubmitDispatchedRef.current = onSubmitDispatched;
 
   const applyZoom = (next: number) => {
     const zoom = writeStoredZoom(zoomKey, next);
@@ -111,8 +116,16 @@ const WebviewFrame = React.forwardRef<CfFrameHandle, FrameProps>(
       onNavStateChange?.();
     };
     const onConsole = (e: any) => {
-      // Catch the zoom signal from the in-guest shim.
       const msg: string = e?.message || "";
+      const submit = msg.match(/^__CFAPP_SUBMIT_DISPATCHED__\s+(\d+)$/);
+      if (submit) {
+        const attemptId = Number(submit[1]);
+        if (Number.isSafeInteger(attemptId) && attemptId > 0) {
+          onSubmitDispatchedRef.current?.({ attemptId, receivedAt: Date.now() });
+        }
+        return;
+      }
+      // Catch the zoom signal from the in-guest shim.
       const m = msg.match(/^__CFTUI_ZOOM__\s+(-?\d+)/);
       if (!m) return;
       const dir = Number(m[1]);
@@ -147,10 +160,11 @@ const WebviewFrame = React.forwardRef<CfFrameHandle, FrameProps>(
     canGoForward: () => { try { return !!wvRef.current?.canGoForward(); } catch { return false; } },
     reload: () => { try { wvRef.current?.reload(); } catch {} },
     loadURL: (u: string) => { try { wvRef.current?.loadURL(u); } catch {} },
-    injectCode: async (code: string, problemIndex: string, langId?: number, autoSubmit = false) => {
+    injectCode: async (code: string, problemIndex: string, langId?: number, autoSubmit = false, attemptId?: number) => {
       // Best-effort: paste the user's code into CF's submission textarea.
       // Runs in the guest page so it can poke #sourceCodeTextArea / Codemirror.
       try {
+        if (autoSubmit && (!Number.isSafeInteger(attemptId) || attemptId! <= 0)) return false;
         const literal = JSON.stringify(code);
         const idx = JSON.stringify(problemIndex);
         const lid = langId != null ? String(langId) : "";
@@ -160,6 +174,7 @@ const WebviewFrame = React.forwardRef<CfFrameHandle, FrameProps>(
             var idx = ${idx};
             var langId = ${JSON.stringify(lid)};
             var autoSubmit = ${autoSubmit ? "true" : "false"};
+            var attemptId = ${JSON.stringify(attemptId ?? null)};
             var filled = false;
             // Fill problem dropdown if present.
             try {
@@ -221,22 +236,39 @@ const WebviewFrame = React.forwardRef<CfFrameHandle, FrameProps>(
                 focusVerification();
                 if (focusTries >= 12) clearInterval(window.__cfappVerifyFocusTimer);
               }, 250);
-              if (!window.__cfappSubmitBridgeArmed) {
-                window.__cfappSubmitBridgeArmed = true;
+              // The bridge is attempt-scoped. A validation retry or a future
+              // injection in the same document must not keep an old attempt ID,
+              // stale submitted flag, or stale polling timer alive.
+              if (window.__cfappSubmitBridgeAttemptId !== attemptId) {
+                if (window.__cfappSubmitPoll) clearInterval(window.__cfappSubmitPoll);
+                window.__cfappSubmitBridgeAttemptId = attemptId;
+                window.__cfappAutoSubmittedAttemptId = null;
                 var submitNow = function(token) {
                   var hidden = document.querySelector('input[name="turnstileToken"]');
                   if (hidden && token) hidden.value = token;
                   var button = document.querySelector('#singlePageSubmitButton');
-                  if (window.__cfappAutoSubmitted || !hidden || !hidden.value || !button) return false;
-                  window.__cfappAutoSubmitted = true;
+                  if (window.__cfappAutoSubmittedAttemptId === attemptId || !hidden || !hidden.value || !button) return false;
+                  window.__cfappAutoSubmittedAttemptId = attemptId;
+                  var didDispatch = false;
+                  var observeDispatch = function() { didDispatch = true; };
                   try {
+                    button.addEventListener('click', observeDispatch, true);
                     // Follow the exact path a manual click uses so CF's own
                     // click/submit handlers and validation still run.
                     button.click();
                   } catch(e) {
-                    window.__cfappAutoSubmitted = false;
+                    window.__cfappAutoSubmittedAttemptId = null;
+                    return false;
+                  } finally {
+                    button.removeEventListener('click', observeDispatch, true);
+                  }
+                  if (!didDispatch) {
+                    window.__cfappAutoSubmittedAttemptId = null;
                     return false;
                   }
+                  // Notify only after dispatch unwinds; host treats this as
+                  // "click dispatched", never as proof CF accepted the form.
+                  console.log('__CFAPP_SUBMIT_DISPATCHED__ ' + attemptId);
                   return true;
                 };
                 var originalSuccess = window.onTurnstileSuccess;
@@ -245,13 +277,15 @@ const WebviewFrame = React.forwardRef<CfFrameHandle, FrameProps>(
                   submitNow(token || '');
                 };
                 var tries = 0;
-                var submitPoll = setInterval(function() {
+                window.__cfappSubmitPoll = setInterval(function() {
                   tries++;
                   var token = document.querySelector('input[name="turnstileToken"]');
                   if (token && token.value && submitNow(token.value)) {
-                    clearInterval(submitPoll);
+                    clearInterval(window.__cfappSubmitPoll);
+                    window.__cfappSubmitPoll = null;
                   } else if (tries > 1200) {
-                    clearInterval(submitPoll);
+                    clearInterval(window.__cfappSubmitPoll);
+                    window.__cfappSubmitPoll = null;
                   }
                 }, 250);
               }
@@ -296,10 +330,12 @@ const WebviewFrame = React.forwardRef<CfFrameHandle, FrameProps>(
 
 // ---------- Browser: <iframe> via same-origin /cf/ proxy ----------
 const IframeFrame = React.forwardRef<CfFrameHandle, FrameProps>(
-  function IframeFrame({ url, active, reloadKey, zoomStorageId, embedded = false, onNavStateChange, onUrlChange }, ref) {
+  function IframeFrame({ url, active, reloadKey, zoomStorageId, embedded = false, onNavStateChange, onUrlChange, onSubmitDispatched }, ref) {
   const ifRef = useRef<HTMLIFrameElement>(null);
   const zoomKey = frameZoomStorageKey(zoomStorageId);
   const zoomRef = useRef<number>(readStoredZoom(zoomKey));
+  const onSubmitDispatchedRef = useRef(onSubmitDispatched);
+  onSubmitDispatchedRef.current = onSubmitDispatched;
 
   // Same-origin: the proxied doc is served from our own origin, so we can
   // reach into contentWindow directly. Guard everything in try/catch in case
@@ -340,10 +376,11 @@ const IframeFrame = React.forwardRef<CfFrameHandle, FrameProps>(
     canGoForward: () => false,
     reload: () => { try { win()?.location.reload(); } catch { if (ifRef.current) ifRef.current.src = ifRef.current.src; } },
     loadURL: (u: string) => { if (ifRef.current) ifRef.current.src = toProxyUrl(u); },
-    injectCode: async (code: string, problemIndex: string, langId?: number, autoSubmit = false) => {
+    injectCode: async (code: string, problemIndex: string, langId?: number, autoSubmit = false, attemptId?: number) => {
       // Same-origin: reach into the iframe document directly (mirrors the
       // webview's executeJavaScript payload).
       try {
+        if (autoSubmit && (!Number.isSafeInteger(attemptId) || attemptId! <= 0)) return false;
         const d = doc();
         const w = win() as any;
         if (!d) return false;
@@ -390,21 +427,37 @@ const IframeFrame = React.forwardRef<CfFrameHandle, FrameProps>(
             focusVerification();
             if (focusTries >= 12) w.clearInterval(w.__cfappVerifyFocusTimer);
           }, 250);
-          if (!w.__cfappSubmitBridgeArmed) {
-            w.__cfappSubmitBridgeArmed = true;
+          // Keep bridge state scoped to the current attempt so a same-document
+          // validation retry cannot report an older attempt ID.
+          if (w.__cfappSubmitBridgeAttemptId !== attemptId) {
+            if (w.__cfappSubmitPoll) w.clearInterval(w.__cfappSubmitPoll);
+            w.__cfappSubmitBridgeAttemptId = attemptId;
+            w.__cfappAutoSubmittedAttemptId = null;
             const submitNow = (token = "") => {
               const hidden = d.querySelector('input[name="turnstileToken"]') as HTMLInputElement | null;
               if (hidden && token) hidden.value = token;
               const button = d.querySelector("#singlePageSubmitButton") as HTMLInputElement | null;
-              if (w.__cfappAutoSubmitted || !hidden?.value || !button) return false;
-              w.__cfappAutoSubmitted = true;
+              if (w.__cfappAutoSubmittedAttemptId === attemptId || !hidden?.value || !button) return false;
+              w.__cfappAutoSubmittedAttemptId = attemptId;
+              let didDispatch = false;
+              const observeDispatch = () => { didDispatch = true; };
               try {
+                button.addEventListener("click", observeDispatch, true);
                 // Match a real manual click so CF's own handlers still run.
                 button.click();
               } catch {
-                w.__cfappAutoSubmitted = false;
+                w.__cfappAutoSubmittedAttemptId = null;
+                return false;
+              } finally {
+                button.removeEventListener("click", observeDispatch, true);
+              }
+              if (!didDispatch) {
+                w.__cfappAutoSubmittedAttemptId = null;
                 return false;
               }
+              // Notify after the click dispatch unwinds. The host treats this
+              // as dispatched, not as proof that CF accepted the submission.
+              if (attemptId != null) onSubmitDispatchedRef.current?.({ attemptId, receivedAt: Date.now() });
               return true;
             };
             const originalSuccess = w.onTurnstileSuccess;
@@ -413,13 +466,15 @@ const IframeFrame = React.forwardRef<CfFrameHandle, FrameProps>(
               submitNow(token || "");
             };
             let tries = 0;
-            const submitPoll = w.setInterval(() => {
+            w.__cfappSubmitPoll = w.setInterval(() => {
               tries++;
               const token = d.querySelector('input[name="turnstileToken"]') as HTMLInputElement | null;
               if (token?.value && submitNow(token.value)) {
-                w.clearInterval(submitPoll);
+                w.clearInterval(w.__cfappSubmitPoll);
+                w.__cfappSubmitPoll = null;
               } else if (tries > 1200) {
-                w.clearInterval(submitPoll);
+                w.clearInterval(w.__cfappSubmitPoll);
+                w.__cfappSubmitPoll = null;
               }
             }, 250);
           }

@@ -4,6 +4,7 @@ import type { Contest, Problem } from "../../api";
 import { useFetchJSON, type LocalStorageCache } from "../hooks";
 import type { AppConfig } from "../shared";
 import { isElectronApp } from "../shared";
+import { contestSubmitUrl } from "../submission-navigation";
 import { CodeEditor, PRISM_LANG_BY_CF_ID } from "../CodeEditor";
 import {
   type HLColor, type HLRange, type TrEntry,
@@ -685,13 +686,15 @@ export function ProblemPage({ contest, problem, onOpenSubmitTab, refreshTick, su
     setResult({
       kind: "ok",
       text: submitMode === "api"
-        ? "Opening Codeforces verification…"
+        ? isElectronApp
+          ? "Opening Codeforces verification…"
+          : "Submitting isn't available in the browser build — code copied to clipboard. Open the desktop app to submit."
         : isElectronApp
           ? "Switched to Submit tab — code auto-pasted into CF's editor (also on clipboard as a fallback)."
           : "Submitting isn't available in the browser build — code copied to clipboard. Open the desktop app to submit.",
     });
     onOpenSubmitTab(
-      `https://codeforces.com/problemset/submit?contestId=${contest.id}&problemIndex=${encodeURIComponent(problem.index)}`,
+      contestSubmitUrl(contest.id, problem.index),
       code,
       problem.index,
       langId,

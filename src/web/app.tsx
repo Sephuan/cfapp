@@ -4,6 +4,7 @@ import { createRoot } from "react-dom/client";
 import type { Contest } from "../api";
 import type { AppConfig, BottomTab, CfFrameHandle, CfTabsMode, NavState, Route } from "./shared";
 import { readStoredCfTabsMode, storeCfTabsMode, isElectronApp, mainReturnRoute, sameRoute, backRoute } from "./shared";
+import { contestSubmitUrl, isContestSubmissionResultUrl, isContestSubmitFormUrl } from "./submission-navigation";
 import { useHistoryStack } from "./hooks";
 import { useLang } from "./i18n";
 import { Topbar, BottomBar, PersistentCfFrame } from "./chrome";
@@ -50,13 +51,13 @@ declare global {
 // switches (Submit/Standings/…) are part of the same history as page nav.
 // NavState / BottomTab live in ./shared so the nav helpers there stay testable.
 
-function isSubmissionResultUrl(url: string): boolean {
-  return /\/(?:cf\/)?(?:contest\/\d+\/(?:my|status)|problemset\/status)(?:[/?#]|$)/i.test(url);
-}
-
-function isSubmissionFormUrl(url: string): boolean {
-  return /\/(?:cf\/)?(?:contest\/\d+\/submit|problemset\/submit)(?:[/?#]|$)/i.test(url);
-}
+type NativeSubmissionAttempt = {
+  id: number;
+  contestId: number;
+  problemIndex: string;
+  frameArmed: boolean;
+  dispatchedAt: number | null;
+};
 
 // Host-window zoom bounds (the whole main app scales via document.body.zoom).
 // The top/bottom bars live inside <body>, so they scale with body.zoom too.
@@ -202,6 +203,8 @@ function App() {
   const [nativeStandingsHomeKey, setNativeStandingsHomeKey] = useState(0);
   const [nativeMysubsHomeKey, setNativeMysubsHomeKey] = useState(0);
   const nativeSubmitNonce = useRef(0);
+  const nativeSubmitAttemptNonce = useRef(0);
+  const nativeSubmitAttempt = useRef<NativeSubmissionAttempt | null>(null);
   const nativeSubmitCompleting = useRef(false);
   useEffect(() => {
     // A seed is only for the one transition from the problem editor. Once the
@@ -209,9 +212,7 @@ function App() {
     // not the older code snapshot that originally opened the tab.
     if (activeTab !== "submit") {
       setNativeSubmitSeed(null);
-      if (nativeSubmitBrowserOpen) setPendingSubmissionWatch(null);
-      setNativeSubmitBrowserOpen(false);
-      setNativeSubmitFrameReady(false);
+      if (nativeSubmitBrowserOpen) cancelNativeVerification();
     }
   }, [activeTab, nativeSubmitBrowserOpen]);
 
@@ -228,11 +229,7 @@ function App() {
   // every render from the live CF context.
   const tabHome = (tab: Exclude<BottomTab, "login">): string | null => {
     if (!ctxContest) return null;
-    if (tab === "submit") {
-      const params = new URLSearchParams({ contestId: String(ctxContest.id) });
-      if (ctxProblemIndex) params.set("problemIndex", ctxProblemIndex);
-      return `https://codeforces.com/problemset/submit?${params}`;
-    }
+    if (tab === "submit") return contestSubmitUrl(ctxContest.id, ctxProblemIndex);
     if (tab === "standings") return `https://codeforces.com/contest/${ctxContest.id}/standings`;
     if (tab === "mysubs")    return `https://codeforces.com/contest/${ctxContest.id}/my`;
     return null;
@@ -240,7 +237,7 @@ function App() {
 
   // Pending code injection: when ProblemPage's Submit fires, we stash the
   // code here; once the submit-tab webview signals dom-ready, we paste it.
-  const pendingInject = useRef<{ code: string; problemIndex: string; langId?: number; autoSubmit?: boolean } | null>(null);
+  const pendingInject = useRef<{ code: string; problemIndex: string; langId?: number; autoSubmit?: boolean; attemptId?: number } | null>(null);
 
   // Per-tab webview handles. Used by the topbar nav buttons to drive
   // back/forward/reload of whichever tab is active.
@@ -279,10 +276,15 @@ function App() {
       if (cancelled) return;
       const p = pendingInject.current;
       if (!p) return;
-      const injected = await submitFrame.current?.injectCode(p.code, p.problemIndex, p.langId, p.autoSubmit);
+      const injected = await submitFrame.current?.injectCode(p.code, p.problemIndex, p.langId, p.autoSubmit, p.attemptId);
       if (cancelled) return;
       if (injected) {
-        if (p.autoSubmit) setNativeSubmitFrameReady(true);
+        if (p.autoSubmit) {
+          const current = nativeSubmitAttempt.current;
+          if (!current || current.id !== p.attemptId || pendingInject.current !== p) return;
+          current.frameArmed = true;
+          setNativeSubmitFrameReady(true);
+        }
         // Keep native auto-submit payload until the navigation reaches the
         // status page. CF may reload the form after Turnstile/error handling;
         // the next dom-ready must receive the code and compact layout again.
@@ -306,9 +308,7 @@ function App() {
     if (cfTabsMode === "api" && tab === "standings") setNativeStandingsMounted(true);
     if (cfTabsMode === "api" && tab === "mysubs") setNativeMysubsMounted(true);
     if (cfTabsMode === "webview" && tab === "submit" && !submitUrl) {
-      const params = new URLSearchParams({ contestId: String(ctxContest!.id) });
-      if (ctxProblemIndex) params.set("problemIndex", ctxProblemIndex);
-      setSubmitUrl(`https://codeforces.com/problemset/submit?${params}`);
+      setSubmitUrl(contestSubmitUrl(ctxContest!.id, ctxProblemIndex));
     }
     if (cfTabsMode === "webview" && tab === "standings" && !standingsUrl) {
       setStandingsUrl(`https://codeforces.com/contest/${ctxContest!.id}/standings`);
@@ -324,19 +324,34 @@ function App() {
   // Editor's Submit button: force-navigate the Submit tab to this URL and
   // switch to it. Also stash the code so the submit page's editor gets it
   // once it finishes loading.
+  const cancelNativeVerification = (discardWatch = false) => {
+    const attempt = nativeSubmitAttempt.current;
+    const wasDispatched = attempt?.dispatchedAt != null;
+    nativeSubmitAttempt.current = null;
+    if (pendingInject.current?.autoSubmit) pendingInject.current = null;
+    setNativeSubmitBrowserOpen(false);
+    setNativeSubmitFrameReady(false);
+    // Once the real click was dispatched, closing the verifier cannot cancel
+    // the server-side submission. Keep its watcher alive in the mounted native
+    // My-submissions page. A replacement attempt/logout explicitly discards it.
+    if (discardWatch || !wasDispatched) setPendingSubmissionWatch(null);
+    else setNativeMysubsMounted(true);
+  };
+
   const openNativeVerification = (code: string, problemIndex: string, langId: number) => {
-    if (!ctxContest) return;
-    nativeSubmitCompleting.current = false;
-    setPendingSubmissionWatch({
+    if (!ctxContest || !isElectronApp) return;
+    cancelNativeVerification(true);
+    const attemptId = ++nativeSubmitAttemptNonce.current;
+    nativeSubmitAttempt.current = {
+      id: attemptId,
       contestId: ctxContest.id,
       problemIndex,
-      startedAt: Math.floor(Date.now() / 1000),
-    });
-    const params = new URLSearchParams({ contestId: String(ctxContest.id), problemIndex });
-    const url = `https://codeforces.com/problemset/submit?${params}`;
-    pendingInject.current = { code, problemIndex, langId, autoSubmit: true };
-    setNativeSubmitFrameReady(false);
-    setSubmitUrl(url);
+      frameArmed: false,
+      dispatchedAt: null,
+    };
+    nativeSubmitCompleting.current = false;
+    pendingInject.current = { code, problemIndex, langId, autoSubmit: true, attemptId };
+    setSubmitUrl(contestSubmitUrl(ctxContest.id, problemIndex));
     setSubmitKey(key => key + 1);
     setNativeSubmitBrowserOpen(true);
   };
@@ -351,7 +366,10 @@ function App() {
         languageId: langId,
       });
       setNativeSubmitMounted(true);
-      openNativeVerification(code, problemIndex, langId ?? 89);
+      // Browser builds cannot satisfy CF's domain-bound Turnstile. Still open
+      // the native Submit page so its explicit unsupported notice is visible,
+      // but never mount/arm the verification iframe.
+      if (isElectronApp) openNativeVerification(code, problemIndex, langId ?? 89);
       goTab("submit");
       return;
     }
@@ -412,7 +430,8 @@ function App() {
   const onLogout = async () => {
     try { await window.cfapp?.logoutCf(); } catch {}
     try { await fetch("/api/auth/logout", { method: "POST" }); } catch {}
-    setSubmitUrl(null); setStandingsUrl(null); setMysubsUrl(null); setLoginUrl(null); setNativeSubmitSeed(null); setNativeSubmitBrowserOpen(false); setNativeSubmitFrameReady(false); setPendingSubmissionWatch(null);
+    cancelNativeVerification(true);
+    setSubmitUrl(null); setStandingsUrl(null); setMysubsUrl(null); setLoginUrl(null); setNativeSubmitSeed(null);
     setNativeSubmitMounted(false); setNativeStandingsMounted(false); setNativeMysubsMounted(false);
     setNativeStandingsHomeKey(0); setNativeMysubsHomeKey(0);
     hist.reset({ page: { kind: "contests" }, tab: null });
@@ -424,9 +443,29 @@ function App() {
   // ProblemPage's draft / editor state is unaffected — those aren't driven
   // by useFetchJSON.
   const [mainRefreshTick, setMainRefreshTick] = useState(0);
-  const finishNativeSubmission = () => {
-    if (nativeSubmitCompleting.current) return;
+  const onSubmitDispatched = useCallback((event: { attemptId: number; receivedAt: number }) => {
+    if (cfTabsMode !== "api" || !isElectronApp || !nativeSubmitBrowserOpen) return;
+    const attempt = nativeSubmitAttempt.current;
+    if (!attempt || attempt.id !== event.attemptId || attempt.dispatchedAt !== null) return;
+    try {
+      const frame = submitFrame.current?.getWebview();
+      const url = frame?.getURL?.() || frame?.contentWindow?.location?.href || "";
+      if (!isContestSubmitFormUrl(url, attempt.contestId, window.location.origin)) return;
+    } catch { return; }
+    attempt.dispatchedAt = event.receivedAt;
+    setPendingSubmissionWatch({
+      attemptId: attempt.id,
+      contestId: attempt.contestId,
+      problemIndex: attempt.problemIndex,
+      startedAt: Math.floor(event.receivedAt / 1000),
+    });
+  }, [cfTabsMode, nativeSubmitBrowserOpen]);
+
+  const finishNativeSubmission = (attemptId: number) => {
+    const attempt = nativeSubmitAttempt.current;
+    if (!attempt || attempt.id !== attemptId || nativeSubmitCompleting.current) return;
     nativeSubmitCompleting.current = true;
+    nativeSubmitAttempt.current = null;
     pendingInject.current = null;
     setNativeSubmitBrowserOpen(false);
     setNativeSubmitFrameReady(false);
@@ -434,16 +473,27 @@ function App() {
     setNativeMysubsMounted(true);
     goTab("mysubs");
   };
+  const maybeFinishNativeSubmission = (url: string) => {
+    if (cfTabsMode !== "api" || !isElectronApp || !nativeSubmitBrowserOpen) return;
+    const attempt = nativeSubmitAttempt.current;
+    if (!attempt || !attempt.frameArmed || attempt.dispatchedAt === null) return;
+    if (isContestSubmissionResultUrl(url, attempt.contestId, window.location.origin)) {
+      finishNativeSubmission(attempt.id);
+    }
+  };
   const onSubmitFrameUrlChange = (url: string) => {
     if (!nativeSubmitBrowserOpen) return;
-    if (isSubmissionResultUrl(url)) {
-      finishNativeSubmission();
-      return;
+    maybeFinishNativeSubmission(url);
+    const attempt = nativeSubmitAttempt.current;
+    if (!attempt) return;
+    // Returning to the form after a dispatch means Turnstile/CF validation did
+    // not complete. Re-arm this generation and wait for a fresh real click.
+    if (isContestSubmitFormUrl(url, attempt.contestId, window.location.origin)) {
+      attempt.frameArmed = false;
+      attempt.dispatchedAt = null;
+      setNativeSubmitFrameReady(false);
+      setPendingSubmissionWatch(null);
     }
-    // A failed/expired Turnstile or CF-side validation may reload the submit
-    // form at the same URL. Hide it immediately; the retained injection
-    // payload will compact and reveal it again after dom-ready.
-    if (isSubmissionFormUrl(url)) setNativeSubmitFrameReady(false);
   };
   useEffect(() => {
     if (!nativeSubmitBrowserOpen) return;
@@ -451,11 +501,11 @@ function App() {
       try {
         const frame = submitFrame.current?.getWebview();
         const url = frame?.getURL?.() || frame?.contentWindow?.location?.href || "";
-        if (isSubmissionResultUrl(url)) finishNativeSubmission();
+        maybeFinishNativeSubmission(url);
       } catch {}
     }, 250);
     return () => clearInterval(timer);
-  }, [nativeSubmitBrowserOpen]);
+  }, [nativeSubmitBrowserOpen, cfTabsMode]);
 
   // Topbar Back (‹) is "up one level", NOT raw history. backRoute() resolves the
   // target for the current state:
@@ -495,9 +545,7 @@ function App() {
       // Submit is already its own root page. The two paginated query views use
       // remounting as their Home action so page/filter state returns to default.
       if (activeTab === "submit" && nativeSubmitBrowserOpen) {
-        setNativeSubmitBrowserOpen(false);
-        setNativeSubmitFrameReady(false);
-        setPendingSubmissionWatch(null);
+        cancelNativeVerification();
       } else if (activeTab === "standings") {
         setNativeStandingsHomeKey(key => key + 1);
       } else if (activeTab === "mysubs") {
@@ -618,10 +666,10 @@ function App() {
                 <section className="native-submit-verifier" role="dialog" aria-modal="true" aria-label={lang === "en" ? "Codeforces verification" : "Codeforces 验证"}>
                   <header>
                     <span>{lang === "en" ? "Codeforces verification" : "Codeforces 验证"}</span>
-                    <button onClick={() => { setNativeSubmitBrowserOpen(false); setNativeSubmitFrameReady(false); setPendingSubmissionWatch(null); }} title={lang === "en" ? "Close verification" : "关闭验证"} aria-label={lang === "en" ? "Close verification" : "关闭验证"}>×</button>
+                    <button onClick={() => cancelNativeVerification()} title={lang === "en" ? "Close verification" : "关闭验证"} aria-label={lang === "en" ? "Close verification" : "关闭验证"}>×</button>
                   </header>
                   <div className="native-submit-verifier-frame is-ready" aria-busy={!nativeSubmitFrameReady}>
-                    <PersistentCfFrame ref={submitFrame} url={submitUrl} active={true} embedded={true} reloadKey={submitKey} zoomStorageId="submit" onNavStateChange={onNavStateChange} onUrlChange={onSubmitFrameUrlChange} />
+                    <PersistentCfFrame ref={submitFrame} url={submitUrl} active={true} embedded={true} reloadKey={submitKey} zoomStorageId="submit" onNavStateChange={onNavStateChange} onUrlChange={onSubmitFrameUrlChange} onSubmitDispatched={onSubmitDispatched} />
                   </div>
                 </section>
               </div>

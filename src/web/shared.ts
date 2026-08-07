@@ -167,7 +167,7 @@ export type CfFrameHandle = {
   reload: () => void;
   loadURL: (u: string) => void;
   /** Resolves true once the CF submit form/editor was found and filled. */
-  injectCode: (code: string, problemIndex: string, langId?: number, autoSubmit?: boolean) => Promise<boolean>;
+  injectCode: (code: string, problemIndex: string, langId?: number, autoSubmit?: boolean, attemptId?: number) => Promise<boolean>;
   setZoom: (z: number) => void;
   getZoom: () => number;
   zoomIn: () => void;
