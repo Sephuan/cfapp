@@ -93,6 +93,7 @@ export type StrKey =
   | "set.apiKey" | "set.keepBlank" | "set.apiKey.hint"
   | "set.apiSecret" | "set.password" | "set.password.hint"
   | "set.cfTabsMode" | "set.cfTabsMode.hint" | "set.cfTabsMode.webview" | "set.cfTabsMode.api"
+  | "set.contestTime" | "set.contestTime.hint" | "set.contestTime.off" | "set.contestTime.upcoming" | "set.contestTime.all"
   | "set.h.vscode" | "set.vscode" | "set.vscode.on" | "set.vscode.off" | "set.vscode.hint"
   | "set.vscode.port" | "set.vscode.port.hint"
   // settings — ai fields
@@ -128,6 +129,7 @@ export type StrKey =
   | "set.appLang" | "set.appLang.hint" | "set.appLang.mix"
   // settings — theme controls
   | "set.mode" | "set.mode.light" | "set.mode.dark" | "set.palette"
+  | "contest.startTime"
   // settings — misc
   | "set.show" | "set.hide" | "set.save" | "set.saved" | "set.loading"
   | "set.default" | "set.system" | "font.loading" | "font.loaded" | "font.fallback" | "font.notLoaded"
@@ -165,6 +167,7 @@ const EN: Record<StrKey, string> = {
   "bottom.mysubs": "My subs",
   "bottom.stats": "Stats",
   "bottom.pickContest": "Pick a contest first",
+  "contest.startTime": "Start",
   "theme.dark": "☾ dark",
   "theme.light": "☀ light",
   "auth.loggedIn": "Logged in",
@@ -193,6 +196,11 @@ const EN: Record<StrKey, string> = {
   "set.cfTabsMode.hint": "Web pages keep the original embedded Codeforces tabs. Native mode queries standings and submissions through the CF API; code submission uses your logged-in cookie because the official API cannot submit solutions.",
   "set.cfTabsMode.webview": "Codeforces web pages",
   "set.cfTabsMode.api": "Native / API",
+  "set.contestTime": "Contest start times",
+  "set.contestTime.hint": "Choose whether the homepage shows upcoming start times and dates for contests that have already started. Times use your local timezone; the year is omitted.",
+  "set.contestTime.off": "Off",
+  "set.contestTime.upcoming": "Upcoming",
+  "set.contestTime.all": "All",
   "set.h.vscode": "VSCode Codeforces Judge",
   "set.vscode": "Send problems to VSCode",
   "set.vscode.on": "On",
@@ -358,6 +366,7 @@ const ZH: Record<StrKey, string> = {
   "bottom.mysubs": "我的提交",
   "bottom.stats": "统计",
   "bottom.pickContest": "请先选择一个比赛",
+  "contest.startTime": "开始",
   "theme.dark": "☾ 深色",
   "theme.light": "☀ 浅色",
   "auth.loggedIn": "已登录",
@@ -386,6 +395,11 @@ const ZH: Record<StrKey, string> = {
   "set.cfTabsMode.hint": "网页模式保留原来的 Codeforces 内嵌页面。原生模式通过 CF API 查询榜单和提交记录；官方 API 不能提交代码，因此原生提交仍使用已登录 Cookie 发送网页表单。",
   "set.cfTabsMode.webview": "Codeforces 网页",
   "set.cfTabsMode.api": "原生 / API",
+  "set.contestTime": "比赛开始时间",
+  "set.contestTime.hint": "选择首页是否显示未开始比赛的日期和时间，以及已经开始或结束比赛的开始日期。时间按本机时区显示，默认不显示年份。",
+  "set.contestTime.off": "关闭",
+  "set.contestTime.upcoming": "未开始",
+  "set.contestTime.all": "全部",
   "set.h.vscode": "VSCode Codeforces Judge",
   "set.vscode": "把题目发送到 VSCode",
   "set.vscode.on": "开启",
@@ -539,8 +553,9 @@ const ZH: Record<StrKey, string> = {
 // (nav / bottom bar / theme toggle / auth) with a Chinese Settings page and
 // Chinese inline-translation status. Derived from EN/ZH by key prefix so it
 // stays in sync automatically as strings are added. Chrome keys → EN; the rest
-// (set. / font. / diag. / tr.) → ZH.
-const CHROME_PREFIXES = ["nav.", "bottom.", "theme.", "auth."];
+// (set. / font. / diag. / tr.) → ZH. Contest table labels stay English in mix,
+// matching the rest of the homepage table.
+const CHROME_PREFIXES = ["nav.", "bottom.", "theme.", "auth.", "contest."];
 const MIX: Record<StrKey, string> = Object.fromEntries(
   (Object.keys(EN) as StrKey[]).map(k => [
     k,

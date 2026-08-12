@@ -1,6 +1,8 @@
 import { useMemo, useState } from "react";
 import type { Contest } from "../../api";
 import { useFetchJSON, type LocalStorageCache } from "../hooks";
+import { useLang, t } from "../i18n";
+import { compareContestsForDisplay, formatContestStartTime, useContestTimeDisplay } from "../contest-time";
 
 // Persist the contest list + AC summary so the homepage paints instantly on
 // every launch (and stays visible if the network drops), refreshing in the bg.
@@ -8,6 +10,7 @@ const CONTESTS_CACHE: LocalStorageCache = { keyPrefix: "cfapp_contests_" };
 const AC_CACHE: LocalStorageCache = { keyPrefix: "cfapp_ac_" };
 
 export function ContestsPage({ onPick, refreshTick }: { onPick: (c: Contest) => void; refreshTick: number }) {
+  const [lang] = useLang();
   const { data, err, loading } = useFetchJSON<Contest[]>("/api/contests", refreshTick, CONTESTS_CACHE);
   // Persisted x/y solve counts (long-term store). y=0 means we don't know
   // the problem count yet (user hasn't opened that contest's problems list).
@@ -17,13 +20,18 @@ export function ContestsPage({ onPick, refreshTick }: { onPick: (c: Contest) => 
     "/api/ac-sync", refreshTick, AC_CACHE,
   );
   const [q, setQ] = useState("");
+  const nowMs = Date.now();
   const filtered = useMemo(() => {
     if (!data) return [];
     const lc = q.toLowerCase();
-    return data
+    return [...data]
+      .sort((a, b) => compareContestsForDisplay(a, b, nowMs))
       .filter(c => !q || c.name.toLowerCase().includes(lc) || String(c.id).includes(q))
       .slice(0, 200);
-  }, [data, q]);
+  }, [data, q, nowMs]);
+  const timeDisplay = useContestTimeDisplay();
+  const timeTexts = filtered.map((contest) => formatContestStartTime(contest.startTimeSeconds, timeDisplay, nowMs));
+  const showTimeColumn = timeTexts.some(Boolean);
   return (
     <div className="container">
       <div className="searchbar">
@@ -39,10 +47,11 @@ export function ContestsPage({ onPick, refreshTick }: { onPick: (c: Contest) => 
               <th>Name</th>
               <th style={{ width: 80, textAlign: "right" }}>Solved</th>
               <th style={{ width: 110 }}>Phase</th>
+              {showTimeColumn && <th style={{ width: 155 }}>{t(lang, "contest.startTime")}</th>}
             </tr>
           </thead>
           <tbody>
-            {filtered.map(c => {
+            {filtered.map((c, index) => {
               const sum = acSummary?.[String(c.id)];
               const solvedText = sum
                 ? sum.total > 0
@@ -60,6 +69,7 @@ export function ContestsPage({ onPick, refreshTick }: { onPick: (c: Contest) => 
                     {solvedText}
                   </td>
                   <td><span className="badge">{c.phase}</span></td>
+                  {showTimeColumn && <td className="contest-time">{timeTexts[index] || ""}</td>}
                 </tr>
               );
             })}

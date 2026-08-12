@@ -92,6 +92,7 @@ table.list th, table.list td {
 }
 table.list th { background: var(--code-bg); font-weight: 600; color: var(--text); font-style: italic; }
 table.list tr:last-child td { border-bottom: none; }
+table.list .contest-time { white-space: nowrap; color: var(--muted); font-variant-numeric: tabular-nums; }
 table.list tr { position: relative; transition: background 0.12s; }
 table.list tr:hover td { background: var(--code-bg); cursor: pointer; }
 /* Left accent bar on the hovered/active row — a quiet "you are here" cue

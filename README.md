@@ -1,8 +1,17 @@
 # cfapp
 
+[English](README.md) | [简体中文](README.zh-CN.md)
+
 A Codeforces client with a polished web UI: contest/problem browser, server-rendered LaTeX (KaTeX), inline AI translation with persistent annotations, optional auto-translate (full / section / paragraph) with rate limits, statement export and image copy, a syntax-highlighted code editor with autosave, native standings and submission-history pages, an interactive stats dashboard, per-role fonts (including custom uploads), color themes and translation-annotation palettes, and an embedded Codeforces verification flow for real submissions.
 
-## What's new in 1.3.6
+## What's new in 1.3.7
+
+- **Contest start times on the homepage**: Settings now offers `off`, `upcoming` (default), and `all`. Upcoming contests show their local start date and time; `all` also shows the start date for contests that have begun or finished.
+- **Upcoming contests stay together**: future contests are placed before historical contests and sorted by the nearest start time, while historical contests remain newest-first.
+- **Compact local dates**: contest times use the local timezone and omit the year and leading zeroes, for example `8-17 22:35`; historical contests use a compact date such as `8-14`.
+- **Cleaner native submit editor**: the non-interactive syntax-highlight layer no longer paints a duplicate scrollbar; editing and synchronized scrolling are unchanged.
+
+## Previous highlights (1.3.6)
 
 - **Reliable contest submissions**: all submit flows now open Codeforces' contest-scoped `/contest/{id}/submit` endpoint, which works consistently during active contests as well as after they finish. The selected problem is preserved for both native API mode and the persistent webview.
 - **No premature My submissions jump**: the app no longer treats any generic status URL as proof of success. A native submission completes only after the current attempt has filled the form, dispatched the real Codeforces submit click, and reached that contest's exact My submissions page.
@@ -145,6 +154,7 @@ Client-only appearance (also `localStorage`):
 | Color theme | `cfapp:color-theme` | Leather Book (default), Cool Gray, Forest, Rose Gold, Violet, Obsidian |
 | Translation annotation style | `cfapp:tr-theme` | Amber 赭黄 (default), Ink 青墨, Indigo 靛蓝, Cinnabar 朱砂, Plum 紫藤 |
 | Per-role fonts | `cfapp:font-{body,statement,display}` | Built-in stacks, custom family, or explicit default |
+| Homepage contest times | `cfapp:contest-time-display` | `off`, `upcoming` (default), or `all`; local timezone, no year or leading zeroes |
 | App zoom | `cfapp:zoom:host` | Persisted host-window zoom factor |
 | Embedded CF zoom | `cfapp:zoom:frame:<tab>` | Persisted independently for each Codeforces tab |
 
@@ -257,7 +267,7 @@ bun run build        # web bundle + electron-builder (Linux)
 - **Bilingual UI** — English, 中文, or mixed bilingual chrome, instantly and per-client (`localStorage`)
 - **Offline-tolerant & instant** — contest lists, problem statements, native standings, submission history, stats, and avatars are persisted locally and painted immediately on launch (show-cached-then-refresh), so the app stays usable when the network / VPN drops; avatars are proxied through the app's network path and byte-cached to disk
 - **Native CF tabs** — optional native standings and My submissions pages; pages remain mounted across tab switches, use persistent caches after restart, and show standard verdict abbreviations (`AC`, `WA`, `TLE`, `MLE`, `RE`, `CE`, …)
-- **Code editor & submission** — syntax-highlighted autosaving editor. Native mode opens the correct `/problemset/submit` form, extracts only Turnstile into a centered modal, injects the selected problem/language/source, auto-submits after verification, then polls the new submission every 3 seconds through queue/testing to the final verdict
+- **Code editor & submission** — syntax-highlighted autosaving editor. Native mode opens the correct `/contest/{id}/submit` form, extracts only Turnstile into a centered modal, injects the selected problem/language/source, auto-submits after verification, then polls the new submission every 3 seconds through queue/testing to the final verdict
 - **Statement export** — copy a statement as an image without saving, save a full-resolution PNG, or preview a vector PDF with adjustable zoom. Exports preserve the current light/dark theme and translation-annotation colors.
 - **VSCode integration** — send the current problem, limits, URL, and samples to a local Codeforces Judge / Competitive Companion-compatible extension from the problem page.
 - **Persistent zoom** — host UI and embedded Codeforces tabs retain independent zoom levels between launches.

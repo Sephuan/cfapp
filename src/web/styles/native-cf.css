@@ -86,6 +86,9 @@
 .native-submit-button:disabled { opacity: 0.48; cursor: not-allowed; box-shadow: none; }
 .native-submit .code-wrap,
 .native-submit .code-ta { min-height: clamp(620px, 68vh, 960px); }
+/* The highlighted layer follows the textarea's scroll position and is not
+   interactive. Keep its overflow clipped so it does not add a second bar. */
+.native-submit .code-pre { overflow: hidden; }
 .native-submit-foot { display: flex; justify-content: space-between; gap: 1rem; margin-top: 0.45rem; color: var(--muted); font-size: 0.7rem; font-style: italic; }
 .native-submit-verifier-backdrop {
   position: fixed; inset: 64px 0 56px; z-index: 90;

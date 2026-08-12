@@ -7,7 +7,7 @@ import {
   readColorTheme, readTrTheme, pickLang,
   type ColorTheme, type TrTheme,
 } from "../themes";
-import { useLang, t, setLang } from "../i18n";
+import { useLang, t, setLang, type StrKey } from "../i18n";
 import { DEFAULT_TRANSLATE_PROMPT } from "../../api/translate-prompt";
 import { setFetchJSONCache } from "../hooks";
 import { normalizeConfig } from "./settings/normalize-config";
@@ -15,8 +15,18 @@ import { FontsSection, FontInfoTable } from "./settings/FontSettings";
 import { AiTargetPicker } from "./settings/AiTargetPicker";
 import { ModelPicker } from "./settings/ModelPicker";
 import { AutoTranslateSettings } from "./settings/AutoTranslateSettings";
+import {
+  storeContestTimeDisplay,
+  useContestTimeDisplay,
+  type ContestTimeDisplay,
+} from "../contest-time";
 
 const AUTOSAVE_MS = 400;
+const CONTEST_TIME_OPTIONS: { mode: ContestTimeDisplay; label: StrKey }[] = [
+  { mode: "off", label: "set.contestTime.off" },
+  { mode: "upcoming", label: "set.contestTime.upcoming" },
+  { mode: "all", label: "set.contestTime.all" },
+];
 
 export function SettingsPage({ theme, onToggleTheme, onConfigChange }: { theme: "light" | "dark"; onToggleTheme: () => void; onConfigChange?: (config: AppConfig) => void }) {
   const [lang] = useLang();
@@ -26,6 +36,7 @@ export function SettingsPage({ theme, onToggleTheme, onConfigChange }: { theme: 
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [trTheme, setTrTheme] = useState<TrTheme>(readTrTheme);
   const [colorTheme, setColorTheme] = useState<ColorTheme>(readColorTheme);
+  const contestTimeDisplay = useContestTimeDisplay();
   const [showApiKey, setShowApiKey] = useState(false);
   const [showApiSecret, setShowApiSecret] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
@@ -201,6 +212,21 @@ export function SettingsPage({ theme, onToggleTheme, onConfigChange }: { theme: 
             <button className="mode-btn" aria-pressed={local.cfTabsMode === "api"} onClick={() => persistNow({ ...local, cfTabsMode: "api" })}>{t(lang, "set.cfTabsMode.api")}</button>
           </div>
           <span className="hint">{t(lang, "set.cfTabsMode.hint")}</span>
+        </div>
+
+        <div className="field">
+          <label>{t(lang, "set.contestTime")}</label>
+          <div className="mode-toggle">
+            {CONTEST_TIME_OPTIONS.map(({ mode, label }) => (
+              <button
+                key={mode}
+                className="mode-btn"
+                aria-pressed={contestTimeDisplay === mode}
+                onClick={() => storeContestTimeDisplay(mode)}
+              >{t(lang, label)}</button>
+            ))}
+          </div>
+          <span className="hint">{t(lang, "set.contestTime.hint")}</span>
         </div>
 
         <h2 style={{ marginTop: "1.6rem" }}>{t(lang, "set.h.vscode")}</h2>
