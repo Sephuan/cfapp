@@ -20,22 +20,56 @@ export function ContestsPage({ onPick, refreshTick }: { onPick: (c: Contest) => 
     "/api/ac-sync", refreshTick, AC_CACHE,
   );
   const [q, setQ] = useState("");
+  const [filterMode, setFilterMode] = useState<"all" | "upcoming">("all");
   const nowMs = Date.now();
+
+  const upcomingCount = useMemo(() => {
+    if (!data) return 0;
+    return data.filter((c) => c.phase === "BEFORE").length;
+  }, [data]);
+
   const filtered = useMemo(() => {
     if (!data) return [];
     const lc = q.toLowerCase();
     return [...data]
       .sort((a, b) => compareContestsForDisplay(a, b, nowMs))
-      .filter(c => !q || c.name.toLowerCase().includes(lc) || String(c.id).includes(q))
+      .filter((c) => {
+        if (filterMode === "upcoming" && c.phase !== "BEFORE") {
+          return false;
+        }
+        return !q || c.name.toLowerCase().includes(lc) || String(c.id).includes(q);
+      })
       .slice(0, 200);
-  }, [data, q, nowMs]);
+  }, [data, q, nowMs, filterMode]);
   const timeDisplay = useContestTimeDisplay();
   const timeTexts = filtered.map((contest) => formatContestStartTime(contest.startTimeSeconds, timeDisplay, nowMs));
   const showTimeColumn = timeTexts.some(Boolean);
   return (
     <div className="container">
-      <div className="searchbar">
-        <input placeholder="Filter contests by name or id…" value={q} onChange={e => setQ(e.target.value)} />
+      <div style={{ display: "flex", gap: "0.75rem", alignItems: "center", marginBottom: "1rem", flexWrap: "wrap" }}>
+        <div className="searchbar" style={{ margin: 0, flex: 1, minWidth: 240 }}>
+          <input
+            placeholder={lang === "zh" ? "按比赛名称或 ID 筛选…" : "Filter contests by name or id…"}
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+          />
+        </div>
+        <div style={{ display: "flex", gap: "0.4rem" }}>
+          <button
+            type="button"
+            className={`subs-filter-btn ${filterMode === "all" ? "active" : ""}`}
+            onClick={() => setFilterMode("all")}
+          >
+            {lang === "zh" ? "全部比赛" : "All"} ({data?.length ?? 0})
+          </button>
+          <button
+            type="button"
+            className={`subs-filter-btn ${filterMode === "upcoming" ? "active" : ""}`}
+            onClick={() => setFilterMode("upcoming")}
+          >
+            ⏳ {lang === "zh" ? "未开始比赛" : "Upcoming"} ({upcomingCount})
+          </button>
+        </div>
       </div>
       {loading && <div className="loading">Loading contests…</div>}
       {err && <div className="loading">Failed: {err}</div>}
@@ -68,7 +102,15 @@ export function ContestsPage({ onPick, refreshTick }: { onPick: (c: Contest) => 
                   <td style={{ textAlign: "right", color: solvedColor, fontVariantNumeric: "tabular-nums", fontWeight: someSolved ? 600 : 400 }}>
                     {solvedText}
                   </td>
-                  <td><span className="badge">{c.phase}</span></td>
+                  <td>
+                    {c.phase === "BEFORE" ? (
+                      <span className="upcoming-status-badge" style={{ fontSize: "0.74rem", padding: "0.1rem 0.45rem" }}>
+                        {lang === "zh" ? "未开始 (可报名)" : "Upcoming"}
+                      </span>
+                    ) : (
+                      <span className="badge">{c.phase}</span>
+                    )}
+                  </td>
                   {showTimeColumn && <td className="contest-time">{timeTexts[index] || ""}</td>}
                 </tr>
               );

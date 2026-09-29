@@ -24,6 +24,8 @@ export {
 export {
   renderMathInHtml,
   normalizeFootnoteTex,
+  normalizeMathJaxColor,
+  normalizeMathJaxTex,
   __mathTestInternals,
 } from "./html-parts/math";
 export {

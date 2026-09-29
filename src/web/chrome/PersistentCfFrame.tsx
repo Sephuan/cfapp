@@ -40,11 +40,12 @@ type FrameProps = {
   onNavStateChange?: () => void;
   onUrlChange?: (url: string) => void;
   onSubmitDispatched?: (event: SubmitDispatchEvent) => void;
+  onSourceCodeExtracted?: (code: string) => void;
 };
 
 // ---------- Electron: <webview> ----------
 const WebviewFrame = React.forwardRef<CfFrameHandle, FrameProps>(
-  function WebviewFrame({ url, active, reloadKey, zoomStorageId, embedded = false, onNavStateChange, onUrlChange, onSubmitDispatched }, ref) {
+  function WebviewFrame({ url, active, reloadKey, zoomStorageId, embedded = false, onNavStateChange, onUrlChange, onSubmitDispatched, onSourceCodeExtracted }, ref) {
   const wvRef = useRef<any>(null);
   const zoomKey = frameZoomStorageKey(zoomStorageId);
   const zoomRef = useRef<number>(readStoredZoom(zoomKey));
@@ -107,13 +108,63 @@ const WebviewFrame = React.forwardRef<CfFrameHandle, FrameProps>(
           })();
         `).catch(() => {});
       } catch {}
+      let timer1: ReturnType<typeof setTimeout> | null = null;
+      let timer2: ReturnType<typeof setTimeout> | null = null;
+      let isAlive = true;
+
+      if (onSourceCodeExtracted) {
+        const extractScript = `
+          (function(){
+            var el = document.querySelector('#program-source-text');
+            if (!el) return null;
+            var lis = el.querySelectorAll('li');
+            if (lis && lis.length > 0) {
+              var lines = [];
+              for (var i = 0; i < lis.length; i++) {
+                var t = lis[i].textContent || '';
+                lines.push(t.replace(/\\r\\n?/g, '').replace(/\\n/g, ''));
+              }
+              return lines.join('\\n');
+            }
+            return el.textContent || el.innerText || '';
+          })()
+        `;
+        const runExtract = () => {
+          if (!isAlive || !wv || !wv.isConnected) return;
+          try {
+            const promise = wv.executeJavaScript(extractScript);
+            if (promise && typeof promise.then === "function") {
+              promise
+                .then((res: any) => {
+                  if (isAlive && typeof res === "string" && res.trim().length > 0) {
+                    onSourceCodeExtracted(res);
+                  }
+                })
+                .catch(() => {});
+            }
+          } catch {
+            // Webview detached or not ready; safely ignore
+          }
+        };
+        runExtract();
+        timer1 = setTimeout(runExtract, 400);
+        timer2 = setTimeout(runExtract, 1000);
+      }
+      try { (window as any).cfapp?.syncLogin?.().catch(() => {}); } catch {}
       try { onUrlChange?.(wv.getURL?.() || url || ""); } catch {}
       onNavStateChange?.();
     };
 
     const onNavigate = (event: any) => {
+      try { (window as any).cfapp?.syncLogin?.().catch(() => {}); } catch {}
       try { onUrlChange?.(event?.url || wv.getURL?.() || ""); } catch {}
       onNavStateChange?.();
+    };
+    const onNewWindow = (e: any) => {
+      e.preventDefault();
+      if (e.url) {
+        try { wv.loadURL(e.url); } catch {}
+      }
     };
     const onConsole = (e: any) => {
       const msg: string = e?.message || "";
@@ -139,11 +190,13 @@ const WebviewFrame = React.forwardRef<CfFrameHandle, FrameProps>(
     wv.addEventListener("dom-ready", onDomReady);
     wv.addEventListener("did-navigate", onNavigate);
     wv.addEventListener("did-navigate-in-page", onNavigate);
+    wv.addEventListener("new-window", onNewWindow);
     wv.addEventListener("console-message", onConsole);
     return () => {
       wv.removeEventListener("dom-ready", onDomReady);
       wv.removeEventListener("did-navigate", onNavigate);
       wv.removeEventListener("did-navigate-in-page", onNavigate);
+      wv.removeEventListener("new-window", onNewWindow);
       wv.removeEventListener("console-message", onConsole);
     };
     // `url` is in the deps because the <webview> only renders once url is
@@ -302,6 +355,31 @@ const WebviewFrame = React.forwardRef<CfFrameHandle, FrameProps>(
     zoomOut: () => applyZoom(zoomRef.current / 1.1),
     zoomReset: () => applyZoom(1),
     getWebview: () => wvRef.current,
+    extractCode: async () => {
+      try {
+        const wv = wvRef.current;
+        if (!wv || !wv.isConnected) return null;
+        const code = await wv.executeJavaScript(`
+          (function() {
+            var el = document.querySelector('#program-source-text');
+            if (!el) return null;
+            var lis = el.querySelectorAll('li');
+            if (lis && lis.length > 0) {
+              var lines = [];
+              for (var i = 0; i < lis.length; i++) {
+                var t = lis[i].textContent || '';
+                lines.push(t.replace(/\\r\\n?/g, '').replace(/\\n/g, ''));
+              }
+              return lines.join('\\n');
+            }
+            return el.textContent || el.innerText || '';
+          })()
+        `);
+        return typeof code === "string" && code.trim().length > 0 ? code : null;
+      } catch {
+        return null;
+      }
+    },
   }), []);
 
   if (!url) return null;
@@ -311,7 +389,7 @@ const WebviewFrame = React.forwardRef<CfFrameHandle, FrameProps>(
       ref={wvRef}
       src={url}
       partition="persist:cf"
-      allowpopups={true as any}
+      {...({ allowpopups: "true" } as any)}
       style={{
         display: active ? "flex" : "none",
         position: embedded ? "relative" : "fixed",
@@ -330,7 +408,7 @@ const WebviewFrame = React.forwardRef<CfFrameHandle, FrameProps>(
 
 // ---------- Browser: <iframe> via same-origin /cf/ proxy ----------
 const IframeFrame = React.forwardRef<CfFrameHandle, FrameProps>(
-  function IframeFrame({ url, active, reloadKey, zoomStorageId, embedded = false, onNavStateChange, onUrlChange, onSubmitDispatched }, ref) {
+  function IframeFrame({ url, active, reloadKey, zoomStorageId, embedded = false, onNavStateChange, onUrlChange, onSubmitDispatched, onSourceCodeExtracted }, ref) {
   const ifRef = useRef<HTMLIFrameElement>(null);
   const zoomKey = frameZoomStorageKey(zoomStorageId);
   const zoomRef = useRef<number>(readStoredZoom(zoomKey));
@@ -354,6 +432,23 @@ const IframeFrame = React.forwardRef<CfFrameHandle, FrameProps>(
       // Apply the current zoom to the freshly loaded document.
       try { if (ifRef.current) ifRef.current.style.zoom = String(zoomRef.current); } catch {}
       try { onUrlChange?.(win()?.location.href || el.src || ""); } catch {}
+      if (onSourceCodeExtracted) {
+        try {
+          const pre = doc()?.querySelector('#program-source-text');
+          if (pre) {
+            const lis = pre.querySelectorAll('li');
+            let text = '';
+            if (lis && lis.length > 0) {
+              text = Array.from(lis)
+                .map((li) => (li.textContent || '').replace(/\r\n?/g, '').replace(/\n/g, ''))
+                .join('\n');
+            } else {
+              text = pre.textContent || (pre as any).innerText || '';
+            }
+            if (text.trim().length > 0) onSourceCodeExtracted(text);
+          }
+        } catch {}
+      }
       onNavStateChange?.();
     };
     el.addEventListener("load", onLoad);
@@ -488,6 +583,24 @@ const IframeFrame = React.forwardRef<CfFrameHandle, FrameProps>(
     zoomOut: () => applyZoom(Math.max(0.25, zoomRef.current / 1.1)),
     zoomReset: () => applyZoom(1),
     getWebview: () => ifRef.current,
+    extractCode: async () => {
+      try {
+        const el = doc()?.querySelector("#program-source-text");
+        if (!el) return null;
+        const lis = el.querySelectorAll('li');
+        let code = '';
+        if (lis && lis.length > 0) {
+          code = Array.from(lis)
+            .map((li) => (li.textContent || '').replace(/\r\n?/g, '').replace(/\n/g, ''))
+            .join('\n');
+        } else {
+          code = el.textContent || (el as any).innerText || '';
+        }
+        return code.trim().length > 0 ? code : null;
+      } catch {
+        return null;
+      }
+    },
   }), []);
 
   if (!url) return null;

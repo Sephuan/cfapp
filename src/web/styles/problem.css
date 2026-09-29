@@ -1,4 +1,27 @@
 /* ---- problem page ---- */
+.problem-nav-header {
+  margin: 0.75rem 0 0.5rem;
+}
+.btn-back-problems {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  background: var(--surface);
+  color: var(--muted);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 0.35rem 0.75rem;
+  font-size: 0.85rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+.btn-back-problems:hover {
+  color: var(--accent);
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 8%, var(--surface));
+}
+
 .problem-title-row {
   display: flex; align-items: flex-start; gap: 0.6rem;
   border-bottom: 2px solid var(--accent);
@@ -172,6 +195,44 @@ html.cfapp-printing .statement img {
 
 /* KaTeX nudge + lock selection so highlights don't break across math */
 .katex { font-size: 1.1em !important; color: var(--text); }
+
+/* Dark theme: soften harsh saturated colors in KaTeX math formulas (e.g. \textcolor{red})
+ * to match Codeforces dark presentation (soft coral-pink #ff5f97). */
+[data-theme="dark"] .katex [style*="color:red" i],
+[data-theme="dark"] .katex [style*="color: red" i],
+[data-theme="dark"] .katex [style*="color:#ff0000" i],
+[data-theme="dark"] .katex [style*="color: #ff0000" i],
+[data-theme="dark"] .katex [style*="color:#f00" i],
+[data-theme="dark"] .katex [style*="color: #f00" i] {
+  color: #ff5f97 !important;
+}
+
+[data-theme="dark"] .katex [style*="color:blue" i],
+[data-theme="dark"] .katex [style*="color: blue" i],
+[data-theme="dark"] .katex [style*="color:#0000ff" i],
+[data-theme="dark"] .katex [style*="color: #0000ff" i] {
+  color: #60a5fa !important;
+}
+
+[data-theme="dark"] .katex [style*="color:green" i],
+[data-theme="dark"] .katex [style*="color: green" i],
+[data-theme="dark"] .katex [style*="color:#008000" i],
+[data-theme="dark"] .katex [style*="color: #008000" i] {
+  color: #4ade80 !important;
+}
+
+/* Brackets, parentheses, and arrows must never inherit leaked LaTeX \color switch
+ * (MathJax \color{color}{content} scopes strictly to inner content; in KaTeX,
+ * un-scoped switch leaks onto closing brackets and following symbols). */
+.cf-math .mopen[style*="color" i],
+.cf-math .mclose[style*="color" i],
+.cf-math .mrel[style*="color" i],
+.katex .mopen[style*="color" i],
+.katex .mclose[style*="color" i],
+.katex .mrel[style*="color" i] {
+  color: var(--text) !important;
+}
+
 /* Display math: full-width centered block (CF $$$$$$…$$$$$$ / KaTeX displayMode).
  * .cf-math[data-display="1"] is a <div>; keep both selectors so CDN katex.css
  * failure still leaves formulas centered. */
@@ -230,50 +291,357 @@ html.cfapp-printing .statement img {
   cursor: pointer; font-family: inherit;
 }
 .editor-bar button.primary {
-  background: var(--accent); color: white; border-color: var(--accent); font-weight: 600;
+  background: var(--accent); color: var(--accent-contrast, #fff); border-color: var(--accent); font-weight: 600;
 }
 .editor-bar button.primary:hover { background: var(--accent-hover); border-color: var(--accent-hover); }
 .editor-bar button:disabled { opacity: 0.6; cursor: not-allowed; }
 .editor-bar .save-status { color: var(--muted); font-size: 0.84rem; margin-left: auto; font-style: italic; }
 
-/* highlight-overlay editor: positioned <pre> behind a transparent <textarea>. */
-.code-wrap {
-  position: relative; border: 1px solid var(--border); border-radius: 0 0 6px 6px;
-  background: var(--code-bg); overflow: hidden;
+/* highlight-overlay editor: single shared scroll pane architecture */
+.code-editor-frame {
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--code-bg);
+  overflow: hidden;
+  width: 100%;
+}
+.code-editor-frame .code-scroll-pane {
+  border: none;
+  border-bottom: 1px solid var(--border);
+}
+
+/* In-Editor Search & Replace Widget */
+.code-search-widget {
+  position: absolute;
+  top: 10px;
+  right: 22px;
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 8px 10px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
+  font-family: var(--font-sans, system-ui, sans-serif);
+  font-size: 12px;
+  min-width: 290px;
+}
+.code-search-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.code-search-input-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+  flex: 1;
+}
+.code-search-input {
+  width: 100%;
+  padding: 4px 50px 4px 8px;
+  font-family: var(--font-code, monospace);
+  font-size: 12px;
+  background: var(--bg);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  outline: none;
+}
+.code-search-input:focus {
+  border-color: var(--accent);
+}
+.code-search-count {
+  position: absolute;
+  right: 6px;
+  font-size: 11px;
+  color: var(--muted);
+  pointer-events: none;
+}
+.code-search-btn {
+  background: var(--surface-hover, transparent);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  color: var(--text);
+  padding: 3px 6px;
+  cursor: pointer;
+  font-size: 11px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: all 0.15s ease;
+}
+.code-search-btn:hover {
+  background: var(--accent);
+  color: #fff;
+  border-color: var(--accent);
+}
+.code-search-btn.active {
+  background: var(--accent);
+  color: #fff;
+  border-color: var(--accent);
+}
+.code-search-btn-action {
+  font-size: 11px;
+  padding: 3px 8px;
+}
+
+/* Editor Status Bar */
+.code-status-bar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 0.3rem 0.85rem;
+  background: color-mix(in srgb, var(--surface) 70%, var(--bg));
+  border: none;
+  font-family: var(--font-code, ui-monospace, monospace);
+  font-size: 11.5px;
+  color: var(--muted);
+  user-select: none;
+}
+.code-status-left,
+.code-status-right {
+  display: flex;
+  align-items: center;
+  gap: 0.85rem;
+}
+.code-status-item {
+  display: inline-flex;
+  align-items: center;
+}
+.code-status-selected {
+  color: var(--accent);
+  font-weight: 600;
+}
+.code-status-bracket {
+  color: var(--accent);
+  font-weight: 500;
+}
+.code-status-bracket-unmatched {
+  color: #ef4444;
+  font-weight: 600;
+}
+.code-status-badge {
+  font-weight: 700;
+  color: var(--text);
+  padding: 0.05rem 0.35rem;
+  background: var(--code-bg);
+  border-radius: 3px;
+  border: 1px solid var(--border);
+  font-size: 10.5px;
+}
+.code-status-hint {
+  opacity: 0.65;
+  font-size: 10.5px;
+}
+
+/* Single shared scroll pane for lockstep vertical and horizontal alignment */
+.code-scroll-pane {
+  position: relative;
+  flex: 1;
   min-height: 480px;
+  overflow: auto;
+  background: var(--code-bg);
+  box-sizing: border-box;
 }
-.code-wrap .code-pre, .code-wrap .code-ta {
-  margin: 0; padding: 1rem 1.1rem; box-sizing: border-box;
-  font-family: var(--font-code);
-  font-size: 0.95rem; line-height: 1.55; tab-size: 4;
-  white-space: pre; word-wrap: normal;
-  border: 0; outline: none;
+
+.code-content-grid {
+  display: flex;
+  min-width: 100%;
+  min-height: 100%;
+  width: max-content;
+  position: relative;
 }
-.code-wrap .code-pre {
-  position: absolute; inset: 0; overflow: auto;
-  color: var(--text); pointer-events: none;
-  background: transparent;
+
+.code-gutter {
+  position: sticky;
+  left: 0;
+  z-index: 10;
+  width: 48px;
+  flex-shrink: 0;
+  background: color-mix(in srgb, var(--surface) 75%, var(--bg));
+  border-right: 1px solid var(--border);
+  color: var(--muted);
+  user-select: none;
+  text-align: right;
+  padding: 12px 8px 12px 2px;
+  box-sizing: border-box;
+  overflow: hidden;
+  font-family: var(--font-code, "JetBrains Mono", Menlo, Consolas, monospace) !important;
+  font-size: 11.5px !important;
+  line-height: 22px !important;
 }
-.code-wrap .code-pre code { font-family: inherit; }
-.code-wrap .code-ta {
-  position: relative; width: 100%; height: 100%;
-  min-height: 480px;
-  background: transparent; color: transparent;
-  caret-color: var(--accent);
-  resize: vertical; overflow: auto;
-  -webkit-text-fill-color: transparent;
+
+.code-gutter-line {
+  height: 22px;
+  line-height: 22px;
+  box-sizing: border-box;
 }
-.code-wrap .code-ta::selection { background: rgba(180,83,9,0.25); -webkit-text-fill-color: transparent; }
+
+.code-layers {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  min-height: 100%;
+}
+
+.code-pre,
+.code-ta,
+.code-pre code,
+.code-pre code[class*="language-"],
+pre.code-pre[class*="language-"] {
+  font-family: var(--font-code, "JetBrains Mono", Menlo, Consolas, monospace) !important;
+  font-size: 14px !important;
+  line-height: 22px !important;
+  tab-size: 4 !important;
+  -moz-tab-size: 4 !important;
+  letter-spacing: 0px !important;
+  word-spacing: 0px !important;
+  font-variant-ligatures: none !important;
+  font-feature-settings: "liga" 0, "calt" 0 !important;
+  font-synthesis: none !important;
+  text-rendering: geometricPrecision !important;
+  box-sizing: border-box !important;
+}
+
+.code-pre,
+.code-ta {
+  margin: 0 !important;
+  padding: 12px 14px !important;
+  white-space: pre !important;
+  word-wrap: normal !important;
+  border: 0 !important;
+  outline: none !important;
+}
+
+.code-pre {
+  display: block !important;
+  position: relative !important;
+  min-height: 100% !important;
+  width: max-content !important;
+  min-width: 100% !important;
+  overflow: visible !important;
+  color: var(--text) !important;
+  pointer-events: none !important;
+  background: transparent !important;
+}
+
+.code-pre code {
+  margin: 0 !important;
+  padding: 0 !important;
+  border: 0 !important;
+  background: transparent !important;
+  text-shadow: none !important;
+  display: block !important;
+  width: 100% !important;
+}
+
+.code-ta {
+  position: absolute !important;
+  inset: 0 !important;
+  width: 100% !important;
+  height: 100% !important;
+  min-height: 100% !important;
+  background: transparent !important;
+  color: transparent !important;
+  caret-color: var(--accent) !important;
+  resize: none !important;
+  overflow: hidden !important;
+  -webkit-text-fill-color: transparent !important;
+}
+
+.code-ta::selection {
+  background: rgba(180, 83, 9, 0.25) !important;
+  -webkit-text-fill-color: transparent !important;
+}
+
+/* Autocomplete popup */
+.code-autocomplete-popup {
+  position: absolute;
+  z-index: 100;
+  min-width: 200px;
+  max-width: 380px;
+  max-height: 240px;
+  overflow-y: auto;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.16);
+  padding: 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.code-autocomplete-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 8px;
+  border-radius: 5px;
+  cursor: pointer;
+  font-family: var(--font-code, ui-monospace, monospace);
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--text);
+  gap: 8px;
+}
+.code-autocomplete-item:hover,
+.code-autocomplete-item.selected {
+  background: var(--accent);
+  color: #fff;
+}
+.code-autocomplete-label {
+  font-weight: 600;
+}
+.code-autocomplete-detail {
+  font-size: 11px;
+  opacity: 0.7;
+}
+
+/* Quick CP Template and Reset toolbar buttons (next to Submit) */
+.editor-template-btn,
+.editor-reset-btn {
+  background: var(--surface) !important;
+  color: var(--text) !important;
+  border: 1px solid var(--border) !important;
+  border-radius: 999px !important;
+  padding: 0.32rem 0.75rem !important;
+  font-size: 0.84rem !important;
+  font-weight: 500 !important;
+  cursor: pointer !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 0.3rem !important;
+  white-space: nowrap !important;
+  transition: all 0.15s ease !important;
+  font-family: inherit !important;
+  height: 30px !important;
+  box-sizing: border-box !important;
+}
+.editor-template-btn:hover,
+.editor-reset-btn:hover {
+  background: var(--surface-hover, rgba(128, 128, 128, 0.12)) !important;
+  border-color: var(--accent) !important;
+  color: var(--accent) !important;
+}
+
+
 
 /* prism token colors (theme-aware).
  * Prism's default theme uses `code[class*="language-"] .token.foo` selectors;
  * we match that prefix so our rules don't lose to specificity ties, and add
  * `.code-pre` to win against any same-specificity Prism rule. */
+.code-pre code[class*="language-"] .token { font-weight: normal !important; background: transparent !important; }
 .code-pre code[class*="language-"] .token.keyword,
-.code-pre code[class*="language-"] .token.builtin { color: var(--tok-keyword); font-weight: 600; }
-.code-pre code[class*="language-"] .token.class-name { color: var(--tok-class); font-weight: 600; }
+.code-pre code[class*="language-"] .token.builtin { color: var(--tok-keyword); }
+.code-pre code[class*="language-"] .token.class-name { color: var(--tok-class); }
 .code-pre code[class*="language-"] .token.string { color: var(--tok-string); }
-.code-pre code[class*="language-"] .token.char { color: var(--tok-string); font-style: italic; }
+.code-pre code[class*="language-"] .token.char { color: var(--tok-string); }
 .code-pre code[class*="language-"] .token.regex { color: var(--tok-string); }
 .code-pre code[class*="language-"] .token.number,
 .code-pre code[class*="language-"] .token.boolean,
@@ -287,15 +655,11 @@ html.cfapp-printing .statement img {
 .code-pre code[class*="language-"] .token.punctuation { color: var(--tok-punct); }
 .code-pre code[class*="language-"] .token.preprocessor,
 .code-pre code[class*="language-"] .token.macro,
-.code-pre code[class*="language-"] .token.directive { color: var(--tok-number); font-weight: 600; }
+.code-pre code[class*="language-"] .token.directive { color: var(--tok-number); }
 .code-pre code[class*="language-"] .token.namespace { opacity: 0.7; }
 /* Prism's default theme paints the whole <code> grey via `code[class*="language-"]`.
  * Override base text color so unmatched tokens use our themed text color. */
 .code-pre code[class*="language-"] { color: var(--text); text-shadow: none; background: transparent; }
-/* Prism also paints a translucent-white box behind .operator / .entity / .url
- * (".token { background: hsla(0,0%,100%,.5) }") — on a dark editor that reads
- * as a smudge around `+=`, `->`, etc. Strip it. */
-.code-pre code[class*="language-"] .token { background: transparent !important; }
 
 .submit-result { margin-top: 0.7rem; padding: 0.6rem 0.85rem; border-radius: 5px; font-size: 0.94rem; }
 .submit-result.ok  { background: color-mix(in srgb, var(--ok) 14%, transparent); color: var(--ok); border: 1px solid color-mix(in srgb, var(--ok) 35%, transparent); }
@@ -553,3 +917,336 @@ html.cfapp-printing .katex { color: #111 !important; }
 html.cfapp-printing .container > .card:not([data-print-root="1"]) {
   display: none !important;
 }
+
+/* ==========================================================================
+   Upcoming Contest & Reservation (预约功能)
+   ========================================================================== */
+
+.upcoming-inline-section,
+.upcoming-contest-container {
+  margin: 1rem 0 3rem;
+  width: 100%;
+}
+
+.upcoming-toast-banner {
+  background: var(--surface);
+  color: var(--ok, #10b981);
+  border: 1px solid var(--ok, #10b981);
+  border-radius: 8px;
+  padding: 0.75rem 1.25rem;
+  font-size: 0.92rem;
+  text-align: center;
+  margin-bottom: 1.25rem;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.12);
+  font-weight: 500;
+}
+
+.upcoming-hero-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 2rem;
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.06);
+}
+
+.upcoming-hero-header {
+  margin-bottom: 1.5rem;
+}
+
+.upcoming-hero-badge-row {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  margin-bottom: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.upcoming-status-badge {
+  background: color-mix(in srgb, var(--accent) 15%, transparent);
+  color: var(--accent);
+  border: 1px solid color-mix(in srgb, var(--accent) 30%, transparent);
+  border-radius: 999px;
+  padding: 0.2rem 0.65rem;
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
+.upcoming-type-badge {
+  background: var(--bg);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 0.2rem 0.65rem;
+  font-size: 0.8rem;
+}
+
+.upcoming-id-badge {
+  color: var(--muted);
+  font-size: 0.82rem;
+  font-family: var(--font-code, monospace);
+}
+
+.upcoming-contest-title {
+  font-size: 1.65rem;
+  font-weight: 700;
+  margin: 0 0 0.5rem;
+  color: var(--text);
+  line-height: 1.3;
+}
+
+.upcoming-contest-desc {
+  color: var(--muted);
+  font-size: 0.94rem;
+  margin: 0;
+  line-height: 1.5;
+}
+
+.upcoming-countdown-section {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 1.5rem 1rem;
+  text-align: center;
+  margin-bottom: 1.75rem;
+}
+
+.upcoming-countdown-title {
+  color: var(--muted);
+  font-size: 0.88rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  margin-bottom: 1rem;
+}
+
+.upcoming-countdown-grid {
+  display: flex;
+  justify-content: center;
+  gap: 0.85rem;
+  flex-wrap: wrap;
+}
+
+.upcoming-countdown-box {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  min-width: 76px;
+  padding: 0.75rem 0.5rem;
+  text-align: center;
+}
+
+.upcoming-countdown-num {
+  font-size: 2.2rem;
+  font-weight: 800;
+  font-family: var(--font-code, monospace);
+  color: var(--text);
+  line-height: 1;
+  margin-bottom: 0.3rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.upcoming-countdown-label {
+  font-size: 0.75rem;
+  color: var(--muted);
+  text-transform: uppercase;
+  font-weight: 500;
+}
+
+.upcoming-started-box {
+  padding: 0.75rem;
+}
+
+.upcoming-start-btn {
+  background: var(--ok, #10b981);
+  color: #fff;
+  border: none;
+  border-radius: 999px;
+  padding: 0.75rem 1.8rem;
+  font-size: 1rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  box-shadow: 0 4px 14px color-mix(in srgb, var(--ok, #10b981) 35%, transparent);
+}
+
+.upcoming-start-btn:hover {
+  opacity: 0.92;
+  transform: translateY(-1px);
+}
+
+/* Contest Info Grid (中间部分 4 个卡片) */
+.upcoming-info-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 0.85rem;
+  margin-top: 1.5rem;
+}
+
+.upcoming-info-card {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 0.85rem 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.upcoming-info-key {
+  font-size: 0.76rem;
+  color: var(--muted);
+  font-weight: 500;
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+}
+
+.upcoming-info-val {
+  font-size: 0.95rem;
+  font-weight: 600;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Embedded Codeforces Registration Frame Card */
+.upcoming-frame-card {
+  margin-top: 1.5rem;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  overflow: hidden;
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.06);
+}
+
+.upcoming-frame-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 0.85rem 1.25rem;
+  background: color-mix(in srgb, var(--surface) 80%, var(--bg));
+  border-bottom: 1px solid var(--border);
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+
+.upcoming-frame-header-left {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.upcoming-frame-title {
+  font-size: 0.96rem;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.upcoming-frame-sync-badge {
+  font-size: 0.76rem;
+  font-weight: 600;
+  color: var(--ok, #10b981);
+  background: color-mix(in srgb, var(--ok, #10b981) 12%, transparent);
+  border: 1px solid color-mix(in srgb, var(--ok, #10b981) 28%, transparent);
+  border-radius: 999px;
+  padding: 0.15rem 0.6rem;
+}
+
+.upcoming-frame-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.upcoming-frame-action-btn {
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 0.32rem 0.75rem;
+  font-size: 0.82rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  font-family: inherit;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+}
+
+.upcoming-frame-action-btn:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: var(--bg);
+}
+
+.upcoming-frame-tab-btn {
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 0.3rem 0.7rem;
+  font-size: 0.8rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  font-family: inherit;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+}
+
+.upcoming-frame-tab-btn:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.upcoming-frame-tab-btn.active {
+  background: var(--accent);
+  color: var(--accent-contrast, #fff);
+  border-color: var(--accent);
+  font-weight: 600;
+}
+
+.upcoming-frame-notice-banner {
+  padding: 0.65rem 1.25rem;
+  font-size: 0.84rem;
+  background: color-mix(in srgb, var(--accent) 10%, var(--surface));
+  color: var(--text);
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  line-height: 1.5;
+}
+
+.upcoming-frame-notice-banner.is-open {
+  background: color-mix(in srgb, var(--ok, #10b981) 12%, var(--surface));
+  color: var(--ok, #10b981);
+  font-weight: 500;
+}
+
+.upcoming-frame-notice-banner.is-warn {
+  background: color-mix(in srgb, var(--warn, #f59e0b) 12%, var(--surface));
+  color: var(--text);
+  border-left: 3px solid var(--warn, #f59e0b);
+}
+
+.upcoming-frame-viewport {
+  position: relative;
+  width: 100%;
+  height: 680px;
+  min-height: 520px;
+  background: #fff;
+  overflow: hidden;
+}
+
+.upcoming-frame-viewport webview,
+.upcoming-frame-viewport iframe {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100% !important;
+  height: 100% !important;
+  border: none !important;
+  background: #fff;
+}
+

@@ -3,9 +3,12 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { Contest, Problem } from "../../api";
 import { useFetchJSON, type LocalStorageCache } from "../hooks";
 import type { AppConfig } from "../shared";
-import { isElectronApp } from "../shared";
+import { isElectronApp, TIER_COLOR } from "../shared";
+import { ratingTier } from "../../api/tiers";
 import { contestSubmitUrl } from "../submission-navigation";
 import { CodeEditor, PRISM_LANG_BY_CF_ID } from "../CodeEditor";
+import { getDefaultTemplate } from "../code-editor-utils";
+
 import {
   type HLColor, type HLRange, type TrEntry,
   applyRangesToDOM, blockAtOffset, buildTrBlock, escapePlain,
@@ -35,9 +38,23 @@ type Lang = { name: string; id: number };
 // Persist each problem's statement (URL-keyed per contest/problem) so a
 // revisited problem opens instantly and stays readable offline; refreshes in
 // the background.
-const STATEMENT_CACHE: LocalStorageCache = { keyPrefix: "cfapp_statement_" };
+const STATEMENT_CACHE: LocalStorageCache = { keyPrefix: "cfapp_statement_v4_" };
 
-export function ProblemPage({ contest, problem, onOpenSubmitTab, refreshTick, submitMode }: { contest: Contest; problem: Problem; onOpenSubmitTab: (url: string, code: string, problemIndex: string, langId?: number) => void; refreshTick: number; submitMode: "webview" | "api" }) {
+export function ProblemPage({
+  contest,
+  problem,
+  onOpenSubmitTab,
+  refreshTick,
+  submitMode,
+  onBackToProblems,
+}: {
+  contest: Contest;
+  problem: Problem;
+  onOpenSubmitTab: (url: string, code: string, problemIndex: string, langId?: number) => void;
+  refreshTick: number;
+  submitMode: "webview" | "api";
+  onBackToProblems?: () => void;
+}) {
   const { data, err, loading } = useFetchJSON<Statement>(`/api/contests/${contest.id}/problem/${problem.index}`, refreshTick, STATEMENT_CACHE);
   const { data: langs } = useFetchJSON<Lang[]>("/api/languages");
   const [code, setCode] = useState("");
@@ -47,8 +64,10 @@ export function ProblemPage({ contest, problem, onOpenSubmitTab, refreshTick, su
   const [saveLabel, setSaveLabel] = useState("draft");
   const [result, setResult] = useState<{ kind: "ok" | "err" | "busy"; text: string } | null>(null);
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const draftUrl = `/api/draft/${contest.id}/${problem.index}`;
+  const draftUrl = `/api/draft/${contest.id}/${problem.index}?lang=${langId}`;
   const [lang] = useLang();
+  const codeRef = useRef(code);
+  codeRef.current = code;
 
   const articleRef = useRef<HTMLDivElement | null>(null);
   const exportRootRef = useRef<HTMLDivElement | null>(null);
@@ -87,21 +106,56 @@ export function ProblemPage({ contest, problem, onOpenSubmitTab, refreshTick, su
   // and re-queued the same segments → duplicate requests + wasted time.
   const hydratedProblemKeyRef = useRef<string>("");
 
-  // load draft
+  // Immediate save on language switch before switching draftUrl
+  const handleLangChange = useCallback((nextLangId: number) => {
+    if (nextLangId === langId) return;
+    if (debounceRef.current) {
+      clearTimeout(debounceRef.current);
+      debounceRef.current = null;
+    }
+    // Save current language's draft immediately
+    fetch(`/api/draft/${contest.id}/${problem.index}?lang=${langId}`, {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ code: codeRef.current, langId }),
+    }).catch(() => {});
+
+    setLangId(nextLangId);
+    try { localStorage.setItem("cfapp:langId", String(nextLangId)); } catch {}
+  }, [contest.id, problem.index, langId]);
+
+  // load draft for current language
   useEffect(() => {
-    fetch(draftUrl).then(r => r.json()).then(j => setCode(j.code ?? "")).catch(() => {});
+    let cancelled = false;
+    fetch(draftUrl)
+      .then(r => r.json())
+      .then(j => {
+        if (!cancelled) setCode(j.code ?? "");
+      })
+      .catch(() => {});
+    return () => { cancelled = true; };
   }, [draftUrl]);
 
   // autosave draft
+  const saveDraftNow = useCallback(() => {
+    if (debounceRef.current) clearTimeout(debounceRef.current);
+    fetch(draftUrl, {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ code, langId }),
+    })
+      .then(() => setSaveLabel(`saved ${new Date().toLocaleTimeString()}`))
+      .catch(() => setSaveLabel("save failed"));
+  }, [code, draftUrl, langId]);
+
   useEffect(() => {
     if (debounceRef.current) clearTimeout(debounceRef.current);
     debounceRef.current = setTimeout(() => {
-      fetch(draftUrl, { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ code }) })
-        .then(() => setSaveLabel(`saved ${new Date().toLocaleTimeString()}`))
-        .catch(() => setSaveLabel("save failed"));
+      saveDraftNow();
     }, 500);
     return () => { if (debounceRef.current) clearTimeout(debounceRef.current); };
-  }, [code, draftUrl]);
+  }, [saveDraftNow]);
+
 
   // On problem switch: drop hydrate flag immediately so onopen cannot fire
   // against the previous problem's entries while the new statement loads.
@@ -732,6 +786,18 @@ export function ProblemPage({ contest, problem, onOpenSubmitTab, refreshTick, su
 
   return (
     <div className="container">
+      {onBackToProblems && (
+        <div className="problem-nav-header">
+          <button
+            type="button"
+            className="btn-back-problems"
+            onClick={onBackToProblems}
+            title={lang === "zh" ? "返回比赛题目列表" : "Back to contest problems"}
+          >
+            ‹ {lang === "zh" ? `返回题目列表 (${contest.name})` : `Back to Problems (${contest.name})`}
+          </button>
+        </div>
+      )}
       <div className="card" ref={exportRootRef}>
         <div className="problem-title-row">
           <h1 className="problem-title">{titleText}</h1>
@@ -751,7 +817,19 @@ export function ProblemPage({ contest, problem, onOpenSubmitTab, refreshTick, su
         <div className="problem-limits">
           <span><b>Time limit:</b>{data.timeLimit || "—"}</span>
           <span><b>Memory limit:</b>{data.memoryLimit || "—"}</span>
-          {problem.rating ? <span><b>Rating:</b>{problem.rating}</span> : null}
+          {problem.rating ? (
+            <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
+              <b>Rating:</b>
+              <span
+                style={{
+                  color: TIER_COLOR[ratingTier(problem.rating) as keyof typeof TIER_COLOR] ?? "#9ca3af",
+                  fontWeight: 700,
+                }}
+              >
+                ★ {problem.rating}
+              </span>
+            </span>
+          ) : null}
           {autoMode !== "off" && (
             <span className="auto-trigger">
               {!autoDone && (
@@ -791,7 +869,7 @@ export function ProblemPage({ contest, problem, onOpenSubmitTab, refreshTick, su
         <div ref={articleRef} className="problem-article statement" />
 
         {data.samples.length > 0 && <>
-          <div className="section">Sample</div>
+          <div className="section">{lang === "zh" ? "样例" : "Sample"}</div>
           <div className="samples">
             {data.samples.map((s, i) => (
               <div className="sample" key={i}>
@@ -811,13 +889,47 @@ export function ProblemPage({ contest, problem, onOpenSubmitTab, refreshTick, su
         <div className="problem-export-skip">
         <div className="section">Submit</div>
         <div className="editor-bar">
-          <select value={langId} onChange={e => { const v = Number(e.target.value); setLangId(v); try { localStorage.setItem("cfapp:langId", String(v)); } catch {} }}>
+          <select value={langId} onChange={e => handleLangChange(Number(e.target.value))}>
             {(langs ?? []).map(l => <option key={l.id} value={l.id}>{l.name}</option>)}
           </select>
           <button className="primary" onClick={onSubmit}>Submit</button>
+          <button
+            type="button"
+            className="editor-template-btn"
+            onClick={() => {
+              const tpl = getDefaultTemplate(langKey);
+              if (!tpl) return;
+              if (
+                !code.trim() ||
+                confirm(lang === "zh" ? "当前已有代码，确定替换为模板吗？" : "Replace current code with template?")
+              ) {
+                setCode(tpl);
+              }
+            }}
+            title={lang === "zh" ? "插入当前语言快速 I/O 模板" : "Insert template"}
+          >
+            <span>⚡</span>
+            <span>{lang === "zh" ? "模板" : "Template"}</span>
+          </button>
+          <button
+            type="button"
+            className="editor-reset-btn"
+            onClick={() => {
+              if (!code.trim()) return;
+              if (confirm(lang === "zh" ? "确定重置并清空当前代码吗？" : "Reset and clear current code?")) {
+                setCode("");
+              }
+            }}
+            title={lang === "zh" ? "重置并清空当前代码" : "Reset code"}
+          >
+            <span>↺</span>
+            <span>{lang === "zh" ? "重置" : "Reset"}</span>
+          </button>
           <span className="save-status">{saveLabel}</span>
         </div>
-        <CodeEditor value={code} onChange={setCode} langKey={langKey} />
+
+        <CodeEditor value={code} onChange={setCode} langKey={langKey} onSave={saveDraftNow} />
+
         {result && <div className={`submit-result ${result.kind}`}>{result.text}</div>}
         </div>
       </div>

@@ -5,7 +5,7 @@ import { isAuthenticated } from "../config";
 import type { CFConfig } from "../config";
 import { BASE_URL } from "./net";
 import { withNetworkOptions } from "./net";
-import { updateCacheIfNeeded } from "./cache";
+import { getCached, updateCacheIfNeeded } from "./cache";
 import {
   CookieJar,
   jarFetch,
@@ -133,23 +133,49 @@ export async function getContestProblems(
 ): Promise<Problem[]> {
   const cacheKey = `problems_${contestId}`;
   return updateCacheIfNeeded(cacheKey, async () => {
+    // Keep previously known ratings so a temporary network fluctuation or API lag
+    // never wipes out existing difficulty ratings into blank.
+    const prevCached = getCached<Problem[]>(cacheKey);
+    const prevRatingMap = new Map(
+      prevCached?.filter((p) => p.rating != null).map((p) => [p.index, p.rating!]) ?? []
+    );
+
     const result = await cfGet<{ problems: Problem[] }>("contest.standings", config, { contestId: contestId.toString() });
     const problems = result.problems.map((p) => ({ ...p, contestId: p.contestId || contestId }));
-    // contest.standings doesn't always populate `rating` (Div3/Div4 often
+
+    // contest.standings doesn't always populate `rating` (Div3/Div4/Educational often
     // come back without). Fill in from problemset.problems when missing.
-    if (problems.some((p) => !p.rating)) {
-      try {
-        const ratings = await getAllProblemRatings(config);
+    try {
+      let ratings = await getAllProblemRatings(config, force);
+      for (const p of problems) {
+        const r = ratings[`${p.contestId}-${p.index}`];
+        if (r != null) {
+          p.rating = r;
+        }
+      }
+      // If any problem is still missing ratings and we didn't force-refresh problemset_ratings,
+      // refresh problemset_ratings once in case CF recently updated difficulty scores.
+      if (!force && problems.some((p) => p.rating == null)) {
+        ratings = await getAllProblemRatings(config, true);
         for (const p of problems) {
-          if (!p.rating) {
-            const r = ratings[`${p.contestId}-${p.index}`];
-            if (r) p.rating = r;
+          const r = ratings[`${p.contestId}-${p.index}`];
+          if (r != null) {
+            p.rating = r;
           }
         }
-      } catch {
-        // non-fatal — ratings are decorative
+      }
+    } catch {
+      // non-fatal — ratings are decorative, fall back to preserved ratings below
+    }
+
+    // Guard: ensure previously known ratings are never dropped due to transient API omissions
+    for (const p of problems) {
+      const prev = prevRatingMap.get(p.index);
+      if (p.rating == null && prev != null) {
+        p.rating = prev;
       }
     }
+
     return problems;
   }, force);
 }
@@ -315,10 +341,11 @@ export async function getAllProblemRatings(
 ): Promise<Record<string, number>> {
   const cacheKey = "problemset_ratings";
   return updateCacheIfNeeded(cacheKey, async () => {
+    const prevCached = getCached<Record<string, number>>(cacheKey) ?? {};
     const result = await cfGet<{ problems: Array<{ contestId?: number; index?: string; rating?: number }> }>(
       "problemset.problems", config,
     );
-    const map: Record<string, number> = {};
+    const map: Record<string, number> = { ...prevCached };
     for (const p of result.problems ?? []) {
       if (p.contestId == null || !p.index || !p.rating) continue;
       map[`${p.contestId}-${p.index}`] = p.rating;
@@ -333,7 +360,7 @@ export async function getProblemStatementStructured(
   problemIndex: string,
   force = false
 ): Promise<StatementJSON> {
-  const cacheKey = `statement_html_v2_${contestId}_${problemIndex}`;
+  const cacheKey = `statement_html_v3_${contestId}_${problemIndex}`;
   return updateCacheIfNeeded(cacheKey, async () => {
     const url = `https://codeforces.com/contest/${contestId}/problem/${problemIndex}`;
     // Problem statements are HTML, not part of the Codeforces REST API.  Do
@@ -393,8 +420,65 @@ export async function getUserInfo(
       rank: u.rank || null,
       maxRank: u.maxRank || null,
       avatar: u.avatar || u.titlePhoto || null,
+      lastOnlineTimeSeconds: typeof u.lastOnlineTimeSeconds === "number" ? u.lastOnlineTimeSeconds : null,
+      registrationTimeSeconds: typeof u.registrationTimeSeconds === "number" ? u.registrationTimeSeconds : null,
+      friendOfCount: typeof u.friendOfCount === "number" ? u.friendOfCount : null,
+      contribution: typeof u.contribution === "number" ? u.contribution : null,
+      organization: u.organization || null,
+      country: u.country || null,
+      city: u.city || null,
     };
   }, force);
+}
+
+// Batch user info fetcher: loads multiple handles in a single user.info call
+// (CF supports semicolon-separated handles list).
+export async function getUsersInfo(
+  config: CFConfig,
+  handles: string[],
+  force = false,
+): Promise<Record<string, UserInfo>> {
+  if (handles.length === 0) return {};
+  const cleaned = handles.map((h) => h.trim()).filter(Boolean);
+  if (cleaned.length === 0) return {};
+
+  const result: Record<string, UserInfo> = {};
+  const batchSize = 50;
+  for (let i = 0; i < cleaned.length; i += batchSize) {
+    const chunk = cleaned.slice(i, i + batchSize);
+    const joined = chunk.join(";");
+    try {
+      const url = `${BASE_URL}/user.info?handles=${encodeURIComponent(joined)}`;
+      const resp = await fetch(url, withNetworkOptions(config, {
+        headers: { "User-Agent": "Mozilla/5.0 (compatible; cfapp-ts/1.0)" },
+      }));
+      if (!resp.ok) continue;
+      const data = await resp.json();
+      if (data.status !== "OK" || !Array.isArray(data.result)) continue;
+      for (const u of data.result) {
+        if (!u.handle) continue;
+        const info: UserInfo = {
+          handle: u.handle,
+          rating: typeof u.rating === "number" ? u.rating : null,
+          maxRating: typeof u.maxRating === "number" ? u.maxRating : null,
+          rank: u.rank || null,
+          maxRank: u.maxRank || null,
+          avatar: u.avatar || u.titlePhoto || null,
+          lastOnlineTimeSeconds: typeof u.lastOnlineTimeSeconds === "number" ? u.lastOnlineTimeSeconds : null,
+          registrationTimeSeconds: typeof u.registrationTimeSeconds === "number" ? u.registrationTimeSeconds : null,
+          friendOfCount: typeof u.friendOfCount === "number" ? u.friendOfCount : null,
+          contribution: typeof u.contribution === "number" ? u.contribution : null,
+          organization: u.organization || null,
+          country: u.country || null,
+          city: u.city || null,
+        };
+        result[u.handle.toLowerCase()] = info;
+      }
+    } catch {
+      // transient failure; continue with remaining chunks
+    }
+  }
+  return result;
 }
 
 // All submissions ever made by `handle` across every contest, with problem
@@ -455,5 +539,55 @@ export async function getUserRatingHistory(
   }, force);
 }
 
+// Fetch friends list from Codeforces.
+// Tries official CF API user.friends first (if authenticated).
+// If empty, falls back to parsing the web friends page using saved cookies.
+export async function getFriendsFromCf(config: CFConfig): Promise<string[]> {
+  if (isAuthenticated(config)) {
+    try {
+      const friends = await cfGet<string[]>("user.friends", config, { onlyOnline: "false" });
+      if (Array.isArray(friends) && friends.length > 0) {
+        return friends;
+      }
+    } catch {
+      // Best effort; fall back to web scraping
+    }
+  }
+
+  const savedJar = loadCodeforcesCookieJar();
+  if (!savedJar.isEmpty()) {
+    try {
+      const resp = await jarFetch(savedJar, "https://codeforces.com/friends", {}, config);
+      if (resp.ok) {
+        const html = await resp.text();
+        if (!isCloudflareChallenge(resp.status, html) && !isCodeforcesLoginPage(resp.url, html)) {
+          const myFriendsIdx = html.lastIndexOf("My friends");
+          if (myFriendsIdx >= 0) {
+            const tableSection = html.slice(myFriendsIdx, myFriendsIdx + 80000);
+            const tableEnd = tableSection.indexOf("</table>");
+            if (tableEnd >= 0) {
+              const tableHtml = tableSection.slice(0, tableEnd);
+              const matches = [...tableHtml.matchAll(/\/profile\/([a-zA-Z0-9_.-]+)/g)].map((m) => m[1]);
+              const userHandle = (config.handle || "").toLowerCase();
+              const unique: string[] = Array.from(
+                new Set(
+                  matches.filter((h): h is string => Boolean(h && h.toLowerCase() !== userHandle))
+                )
+              );
+              if (unique.length > 0) return unique;
+
+            }
+          }
+        }
+      }
+    } catch {
+      // Best effort
+    }
+  }
+
+  return [];
+}
+
 // ---- re-exports so the barrel index stays tidy ----
 export { locateClassDiv, plainText, renderMathInHtml, extractLoggedInHandle } from "./html";
+

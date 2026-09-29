@@ -63,9 +63,11 @@
 .verdict-pill.err { color: var(--err); background: color-mix(in srgb, var(--err) 10%, transparent); }
 .verdict-pill.pending { color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, transparent); }
 
-.native-submit-controls { display: grid; grid-template-columns: minmax(180px, 0.8fr) minmax(250px, 1.4fr) auto; gap: 0.65rem; align-items: end; margin-bottom: 0.75rem; }
+.native-submit-controls { display: grid; grid-template-columns: minmax(180px, 0.8fr) minmax(250px, 1.4fr) auto auto auto; gap: 0.65rem; align-items: end; margin-bottom: 0.75rem; }
 .native-submit-controls label { min-width: 0; display: flex; flex-direction: column; gap: 0.2rem; color: var(--muted); font-size: 0.75rem; font-weight: 600; }
 .native-submit-controls select { width: 100%; height: 40px; }
+.native-submit-controls .editor-template-btn,
+.native-submit-controls .editor-reset-btn { height: 40px; }
 .native-submit-button {
   height: 40px; min-width: 112px; padding: 0 1.25rem;
   display: inline-flex; align-items: center; justify-content: center;
@@ -84,11 +86,10 @@
 .native-submit-button:active:not(:disabled) { transform: translateY(0); box-shadow: inset 0 1px 2px color-mix(in srgb, #000 18%, transparent); }
 .native-submit-button:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 .native-submit-button:disabled { opacity: 0.48; cursor: not-allowed; box-shadow: none; }
+.native-submit .code-scroll-pane,
 .native-submit .code-wrap,
+.native-submit .code-container,
 .native-submit .code-ta { min-height: clamp(620px, 68vh, 960px); }
-/* The highlighted layer follows the textarea's scroll position and is not
-   interactive. Keep its overflow clipped so it does not add a second bar. */
-.native-submit .code-pre { overflow: hidden; }
 .native-submit-foot { display: flex; justify-content: space-between; gap: 1rem; margin-top: 0.45rem; color: var(--muted); font-size: 0.7rem; font-style: italic; }
 .native-submit-verifier-backdrop {
   position: fixed; inset: 64px 0 56px; z-index: 90;
@@ -176,6 +177,7 @@
   .native-page-note { max-width: 45%; }
   .native-submit-controls { grid-template-columns: 1fr; }
   .native-submit-button { width: 100%; }
+  .native-submit .code-scroll-pane,
   .native-submit .code-wrap,
   .native-submit .code-ta { min-height: clamp(540px, 68vh, 760px); }
   .native-submit-foot { flex-direction: column; gap: 0.2rem; }
@@ -183,3 +185,383 @@
   .native-toolbar input { flex: 1; width: auto; }
   .native-pagination .native-toolbar-spacer { display: none; }
 }
+
+/* ==========================================================================
+   Submission Source Code Viewer Modal & Clickable ID
+   ========================================================================== */
+
+.submission-id-btn {
+  background: none;
+  border: none;
+  color: var(--accent);
+  font-family: inherit;
+  font-size: 0.88rem;
+  font-weight: 600;
+  cursor: pointer;
+  padding: 0.15rem 0.4rem;
+  border-radius: 4px;
+  transition: all 0.15s ease;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  font-variant-numeric: tabular-nums;
+  display: inline-block;
+}
+
+.submission-id-btn:hover {
+  background: color-mix(in srgb, var(--accent) 15%, transparent);
+  color: var(--accent);
+  text-decoration: none;
+}
+
+.sub-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.72);
+  backdrop-filter: blur(4px);
+  z-index: 9999;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1.5rem;
+}
+
+.sub-modal-dialog {
+  width: min(94vw, 1150px);
+  height: min(88vh, 850px);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  box-shadow: 0 16px 48px rgba(0, 0, 0, 0.45);
+}
+
+.sub-modal-header {
+  padding: 0.85rem 1.25rem;
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: color-mix(in srgb, var(--surface) 80%, var(--bg));
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+
+.sub-modal-header-info {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  flex-wrap: wrap;
+}
+
+.sub-modal-title {
+  font-size: 1rem;
+  font-weight: 700;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+.sub-modal-problem-pill {
+  font-weight: 700;
+  font-size: 0.82rem;
+  color: var(--text);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  padding: 0.15rem 0.5rem;
+  border-radius: 999px;
+}
+
+.sub-modal-stat-pill {
+  font-size: 0.8rem;
+  color: var(--muted);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  padding: 0.15rem 0.5rem;
+  border-radius: 6px;
+  font-variant-numeric: tabular-nums;
+}
+
+.sub-modal-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.sub-modal-tab-group {
+  display: flex;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 2px;
+  gap: 2px;
+}
+
+.sub-modal-tab-btn {
+  background: transparent;
+  border: none;
+  color: var(--muted);
+  padding: 0.28rem 0.65rem;
+  font-size: 0.8rem;
+  font-weight: 500;
+  cursor: pointer;
+  border-radius: 4px;
+  font-family: inherit;
+  transition: all 0.15s ease;
+}
+
+.sub-modal-tab-btn:hover {
+  color: var(--text);
+}
+
+.sub-modal-tab-btn.active {
+  background: var(--surface);
+  color: var(--text);
+  font-weight: 600;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
+}
+
+.sub-modal-action-btn {
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 0.35rem 0.75rem;
+  font-size: 0.82rem;
+  font-weight: 500;
+  cursor: pointer;
+  font-family: inherit;
+  transition: all 0.15s ease;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.sub-modal-action-btn:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.sub-modal-close-btn {
+  background: none;
+  border: none;
+  color: var(--muted);
+  font-size: 1.15rem;
+  cursor: pointer;
+  padding: 0.25rem 0.5rem;
+  border-radius: 6px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: all 0.15s ease;
+}
+
+.sub-modal-close-btn:hover {
+  color: var(--text);
+  background: var(--bg);
+}
+
+.sub-modal-body {
+  flex: 1;
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.sub-modal-code-section {
+  flex: 1;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  background: var(--code-bg, var(--surface));
+}
+
+.sub-code-viewer-wrap {
+  flex: 1;
+  overflow: auto;
+  display: flex;
+  font-family: var(--font-code, "JetBrains Mono", Menlo, Consolas, monospace);
+  font-size: 13.5px;
+  line-height: 22px;
+}
+
+.sub-code-gutter {
+  position: sticky;
+  left: 0;
+  z-index: 2;
+  background: color-mix(in srgb, var(--surface) 90%, var(--bg));
+  border-right: 1px solid var(--border);
+  padding: 12px 8px 12px 12px;
+  text-align: right;
+  user-select: none;
+  color: var(--muted);
+  min-width: 44px;
+}
+
+.sub-code-line-num {
+  font-size: 12px;
+  line-height: 22px;
+  font-variant-numeric: tabular-nums;
+}
+
+.sub-code-content {
+  flex: 1;
+  padding: 12px 16px;
+  overflow: visible;
+}
+
+.sub-code-pre {
+  margin: 0;
+  padding: 0;
+  background: transparent !important;
+  font-family: inherit;
+  font-size: inherit;
+  line-height: inherit;
+  white-space: pre;
+}
+
+.sub-code-pre code {
+  font-family: inherit;
+  font-size: inherit;
+  line-height: inherit;
+  background: transparent !important;
+}
+
+/* Prism syntax highlighting token colors */
+.sub-code-pre code[class*="language-"],
+.code-pre code[class*="language-"] {
+  color: var(--text);
+  text-shadow: none;
+  background: transparent !important;
+}
+
+.sub-code-pre code[class*="language-"] .token,
+.code-pre code[class*="language-"] .token {
+  font-weight: normal !important;
+  background: transparent !important;
+}
+
+.sub-code-pre code[class*="language-"] .token.keyword,
+.sub-code-pre code[class*="language-"] .token.builtin,
+.code-pre code[class*="language-"] .token.keyword,
+.code-pre code[class*="language-"] .token.builtin {
+  color: var(--tok-keyword);
+  font-weight: 600 !important;
+}
+
+.sub-code-pre code[class*="language-"] .token.class-name,
+.code-pre code[class*="language-"] .token.class-name {
+  color: var(--tok-class);
+}
+
+.sub-code-pre code[class*="language-"] .token.string,
+.sub-code-pre code[class*="language-"] .token.char,
+.sub-code-pre code[class*="language-"] .token.regex,
+.code-pre code[class*="language-"] .token.string,
+.code-pre code[class*="language-"] .token.char,
+.code-pre code[class*="language-"] .token.regex {
+  color: var(--tok-string);
+}
+
+.sub-code-pre code[class*="language-"] .token.number,
+.sub-code-pre code[class*="language-"] .token.boolean,
+.sub-code-pre code[class*="language-"] .token.constant,
+.code-pre code[class*="language-"] .token.number,
+.code-pre code[class*="language-"] .token.boolean,
+.code-pre code[class*="language-"] .token.constant {
+  color: var(--tok-number);
+}
+
+.sub-code-pre code[class*="language-"] .token.comment,
+.sub-code-pre code[class*="language-"] .token.prolog,
+.sub-code-pre code[class*="language-"] .token.doctype,
+.sub-code-pre code[class*="language-"] .token.cdata,
+.code-pre code[class*="language-"] .token.comment,
+.code-pre code[class*="language-"] .token.prolog,
+.code-pre code[class*="language-"] .token.doctype,
+.code-pre code[class*="language-"] .token.cdata {
+  color: var(--tok-comment);
+  font-style: italic;
+}
+
+.sub-code-pre code[class*="language-"] .token.function,
+.code-pre code[class*="language-"] .token.function {
+  color: var(--tok-fn);
+}
+
+.sub-code-pre code[class*="language-"] .token.operator,
+.code-pre code[class*="language-"] .token.operator {
+  color: var(--tok-op);
+}
+
+.sub-code-pre code[class*="language-"] .token.punctuation,
+.code-pre code[class*="language-"] .token.punctuation {
+  color: var(--tok-punct);
+}
+
+.sub-code-pre code[class*="language-"] .token.preprocessor,
+.sub-code-pre code[class*="language-"] .token.macro,
+.sub-code-pre code[class*="language-"] .token.directive,
+.code-pre code[class*="language-"] .token.preprocessor,
+.code-pre code[class*="language-"] .token.macro,
+.code-pre code[class*="language-"] .token.directive {
+  color: var(--tok-number);
+  font-weight: 600 !important;
+}
+
+.sub-code-pre code[class*="language-"] .token.namespace,
+.code-pre code[class*="language-"] .token.namespace {
+  opacity: 0.75;
+}
+
+.sub-modal-loading-state,
+.sub-modal-failed-state {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1rem;
+  padding: 2rem;
+  color: var(--muted);
+}
+
+.sub-modal-spinner {
+  width: 32px;
+  height: 32px;
+  border: 3px solid var(--border);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: sub-spin 0.8s linear infinite;
+}
+
+@keyframes sub-spin {
+  to { transform: rotate(360deg); }
+}
+
+.sub-modal-switch-btn {
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 0.5rem 1rem;
+  font-size: 0.88rem;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  font-family: inherit;
+}
+
+.sub-modal-switch-btn:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.sub-modal-frame-section webview,
+.sub-modal-frame-section iframe {
+  width: 100% !important;
+  height: 100% !important;
+  border: none !important;
+  background: #fff;
+}
+

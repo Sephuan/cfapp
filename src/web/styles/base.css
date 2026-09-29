@@ -26,36 +26,51 @@ a:hover { text-decoration: underline; }
   zoom: var(--cfapp-chrome-zoom, 1);
   background: var(--header-bg);
   color: var(--header-text);
-  padding: 0.5rem 0.9rem;
-  display: flex; align-items: center; gap: 0.5rem;
+  padding: 0.28rem 0.75rem;
+  display: flex; align-items: center; gap: 0.45rem;
   position: sticky; top: 0; z-index: 20;
   -webkit-app-region: drag;
 }
 .topbar button, .topbar a, .topbar input { -webkit-app-region: no-drag; }
 .topbar .nav-btn {
-  width: 30px; height: 30px;
+  width: 26px; height: 26px;
   display: inline-flex; align-items: center; justify-content: center;
   background: rgba(255,255,255,0.06); color: var(--header-text);
-  border: 1px solid rgba(255,255,255,0.1); border-radius: 6px;
-  cursor: pointer; font-size: 1rem; padding: 0; transition: background 0.12s;
+  border: 1px solid rgba(255,255,255,0.12); border-radius: 5px;
+  cursor: pointer; font-size: 0.92rem; padding: 0; transition: background 0.12s;
 }
-.topbar .nav-btn:hover:not(:disabled) { background: rgba(255,255,255,0.14); }
-.topbar .nav-btn:disabled { opacity: 0.35; cursor: default; }
+.topbar .nav-btn:hover:not(:disabled) { background: rgba(255,255,255,0.16); }
+.topbar .nav-btn:disabled { opacity: 0.3; cursor: default; }
 .topbar .brand {
   font-family: var(--font-display);
-  font-style: italic; font-weight: 700; font-size: 1.5rem;
-  letter-spacing: -0.005em; margin-left: 0.5rem; cursor: pointer;
+  font-style: italic; font-weight: 700; font-size: 1.25rem;
+  letter-spacing: -0.005em; margin-left: 0.35rem; cursor: pointer;
   color: var(--header-text);
   line-height: 1;
 }
-.topbar .crumbs { font-style: italic; font-size: 0.95rem; margin-left: 0.4rem; opacity: 0.85; }
+.topbar .crumbs {
+  font-style: italic; font-size: 0.88rem; margin-left: 0.35rem; opacity: 0.9;
+  display: inline-flex; align-items: center; gap: 0.35rem;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 55vw;
+}
+.topbar .crumbs a {
+  color: var(--header-text); opacity: 0.78; text-decoration: none; cursor: pointer;
+}
+.topbar .crumbs a:hover { opacity: 1; text-decoration: underline; }
+.topbar .crumbs .crumb-current { opacity: 1; font-weight: 500; }
+.topbar .crumbs .crumb-sep { opacity: 0.45; margin: 0 1px; }
 .topbar .spacer { flex: 1; }
 .topbar .iconbtn {
   background: none; border: 1px solid transparent; color: var(--header-text);
-  padding: 0.25rem 0.6rem; border-radius: 4px; cursor: pointer; font-size: 0.9rem;
-  font-family: inherit; opacity: 0.8;
+  padding: 0.2rem 0.5rem; border-radius: 4px; cursor: pointer; font-size: 0.84rem;
+  font-family: inherit; opacity: 0.85;
 }
 .topbar .iconbtn:hover { background: rgba(255,255,255,0.1); opacity: 1; }
+.topbar .theme-toggle {
+  background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.12);
+  color: var(--header-text); padding: 0.2rem 0.55rem; border-radius: 4px;
+  cursor: pointer; font-size: 0.8rem; font-family: inherit;
+}
 
 /* ---- containers ---- */
 .container { max-width: 1080px; margin: 0 auto; padding: 1.6rem 1.6rem 4rem; }
@@ -114,29 +129,46 @@ table.list tr:hover td:first-child {
 .tabbar {
   zoom: var(--cfapp-chrome-zoom, 1);
   position: fixed; bottom: 0; left: 0; right: 0;
-  height: 56px; border-top: 1px solid var(--border);
+  height: 48px; border-top: 1px solid var(--border);
   background: var(--bg); z-index: 100;
-  display: flex; align-items: center; gap: 0.55rem;
-  padding: 0 1rem;
+  display: flex; align-items: center; gap: 0.5rem;
+  padding: 0 0.85rem;
 }
-.tabbar .tab-divider { width: 1px; height: 24px; background: var(--border); margin: 0 0.45rem; flex-shrink: 0; }
+.tabbar .tab-divider { width: 1px; height: 20px; background: var(--border); margin: 0 0.35rem; flex-shrink: 0; }
 .tabbar .tab-btn {
-  padding: 0.45rem 1rem;
+  padding: 0.32rem 0.85rem;
   border: 1px solid var(--border); border-radius: 999px;
   background: var(--surface); color: var(--text);
-  cursor: pointer; font-family: inherit; font-weight: 500; font-size: 0.9rem;
-  transition: border-color 0.12s, background 0.12s, color 0.12s, box-shadow 0.12s;
-  /* Keep each pill self-contained so active fill never reads as one bar. */
+  cursor: pointer; font-family: inherit; font-weight: 500; font-size: 0.84rem;
+  transition: all 0.12s ease;
   box-shadow: none;
   isolation: isolate;
+  display: inline-flex; align-items: center; gap: 0.3rem;
 }
-.tabbar .tab-btn:hover:not(:disabled):not([aria-pressed="true"]) { border-color: var(--accent); }
+.tabbar .tab-btn:hover:not(:disabled):not([aria-pressed="true"]) {
+  border-color: var(--accent);
+  color: var(--text);
+  transform: translateY(-1px);
+}
 .tabbar .tab-btn[aria-pressed="true"] {
-  background: var(--accent); color: #fff; border-color: var(--accent); font-weight: 700;
-  /* Outline on the outside so two active pills (shouldn't happen) still separate. */
-  box-shadow: 0 0 0 1px var(--bg);
+  background: var(--accent);
+  color: var(--accent-contrast, #fff);
+  border-color: var(--accent);
+  font-weight: 700;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.14);
 }
-.tabbar .tab-btn:disabled { color: var(--muted); cursor: not-allowed; opacity: 0.5; }
+.tabbar .tab-btn:disabled { color: var(--muted); cursor: not-allowed; opacity: 0.35; }
+
+button.primary {
+  background: var(--accent);
+  color: var(--accent-contrast, #fff);
+  border: 1px solid var(--accent);
+  font-weight: 700;
+}
+button.primary:hover {
+  background: var(--accent-hover);
+  border-color: var(--accent-hover);
+}
 
 @media (max-width: 640px) {
   .topbar {

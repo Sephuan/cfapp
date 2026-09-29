@@ -36,7 +36,7 @@ export function renderMathInHtml(html: string): string {
     return `<${tag} class="cf-math" data-tex="${escapeAttr(tex)}" data-display="${display ? 1 : 0}">${body}</${tag}>`;
   };
   const renderChunk = (raw: string, display: boolean): string => {
-    const e = normalizeFootnoteTex(decodeEntities(raw));
+    const e = normalizeMathJaxTex(decodeEntities(raw));
     try {
       const body = katex.renderToString(e, {
         displayMode: display, throwOnError: false, output: "html", strict: "ignore",
@@ -94,6 +94,103 @@ export function normalizeFootnoteTex(tex: string): string {
   return tex.replace(/\\text\s*\{\s*[∗*]\s*\}/g, "\\text{†}");
 }
 
+/**
+ * MathJax supports `\color{color}{content}` (and `\color[model]{color}{content}`)
+ * where the color is scoped strictly to the second braced group `{content}`.
+ * KaTeX, however, follows LaTeX's `\color` switch semantics, leaving the color
+ * active until the end of the enclosing LaTeX group / formula. When CF problem
+ * setters write e.g. `[\color{red}{1, 0}] \rightarrow [\color{red}{0, 1}]`,
+ * KaTeX leaks red onto the brackets and the arrow.
+ *
+ * This function detects `\color` followed by two braced arguments `{...}{...}`
+ * (with optional `[...]` model) and normalizes it to LaTeX's `\textcolor`,
+ * which KaTeX scopes strictly to `{content}`. Single-argument declarations like
+ * `{\color{red} ...}` or `\color{red} ...` are left untouched.
+ */
+export function normalizeMathJaxColor(tex: string): string {
+  let out = "";
+  let i = 0;
+  const n = tex.length;
+
+  while (i < n) {
+    if (tex.startsWith("\\color", i)) {
+      const afterCmd = i + 6;
+      if (afterCmd < n && /[a-zA-Z]/.test(tex[afterCmd]!)) {
+        out += tex[i];
+        i++;
+        continue;
+      }
+
+      let pos = afterCmd;
+      while (pos < n && /\s/.test(tex[pos]!)) pos++;
+
+      let model = "";
+      if (pos < n && tex[pos] === "[") {
+        const modelEnd = tex.indexOf("]", pos);
+        if (modelEnd !== -1) {
+          model = tex.slice(pos, modelEnd + 1);
+          pos = modelEnd + 1;
+          while (pos < n && /\s/.test(tex[pos]!)) pos++;
+        }
+      }
+
+      if (pos < n && tex[pos] === "{") {
+        const colorStart = pos;
+        let depth = 1;
+        pos++;
+        while (pos < n && depth > 0) {
+          if (tex[pos] === "\\") { pos = Math.min(pos + 2, n); continue; }
+          if (tex[pos] === "{") depth++;
+          else if (tex[pos] === "}") depth--;
+          pos++;
+        }
+        if (depth === 0) {
+          const colorArg = tex.slice(colorStart, pos);
+          let nextPos = pos;
+          while (nextPos < n && /\s/.test(tex[nextPos]!)) nextPos++;
+
+          if (nextPos < n && tex[nextPos] === "{") {
+            const contentStart = nextPos;
+            depth = 1;
+            nextPos++;
+            while (nextPos < n && depth > 0) {
+              if (tex[nextPos] === "\\") { nextPos = Math.min(nextPos + 2, n); continue; }
+              if (tex[nextPos] === "{") depth++;
+              else if (tex[nextPos] === "}") depth--;
+              nextPos++;
+            }
+            if (depth === 0) {
+              const contentInner = tex.slice(contentStart + 1, nextPos - 1);
+              const normalizedInner = normalizeMathJaxColor(contentInner);
+              out += `\\textcolor${model}${colorArg}{${normalizedInner}}`;
+              i = nextPos;
+              continue;
+            }
+          }
+        }
+      }
+    }
+
+    out += tex[i];
+    i++;
+  }
+
+  return out;
+}
+
+/** Pre-process raw CF / MathJax LaTeX before passing to KaTeX. */
+export function normalizeMathJaxTex(tex: string): string {
+  let s = normalizeFootnoteTex(tex);
+  s = normalizeMathJaxColor(s);
+  s = s.replace(/\\require\{[^}]+\}/g, "");
+  return s;
+}
+
 // Internal helpers surfaced for regression tests only — not part of the public
 // API. See api.math.test.ts.
-export const __mathTestInternals = { renderMathInHtml, normalizeFootnoteTex };
+export const __mathTestInternals = {
+  renderMathInHtml,
+  normalizeFootnoteTex,
+  normalizeMathJaxColor,
+  normalizeMathJaxTex,
+};

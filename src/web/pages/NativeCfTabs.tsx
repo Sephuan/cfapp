@@ -1,8 +1,10 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, useMemo, type ReactNode } from "react";
 import type { Contest, Problem, Standings, SubmissionResult } from "../../api";
 import { isElectronApp } from "../shared";
 import { CodeEditor, PRISM_LANG_BY_CF_ID } from "../CodeEditor";
+import { getDefaultTemplate } from "../code-editor-utils";
 import { useLang } from "../i18n";
+import { SubmissionViewerModal } from "./SubmissionViewerModal";
 
 type LangOption = { name: string; id: number };
 
@@ -20,6 +22,8 @@ export type SubmissionWatch = {
   problemIndex: string;
   startedAt: number;
 };
+
+export type { SubmissionResult };
 
 function text(lang: string, zh: string, en: string): string {
   return lang === "en" ? en : zh;
@@ -60,14 +64,14 @@ function submissionsCacheKey(contestId: number, page: number): string {
   return `cfapp:native-submissions:${contestId}:${page}`;
 }
 
-function formatPenalty(seconds: number): string {
+export function formatPenalty(seconds: number): string {
   const minutes = Math.max(0, Math.floor(seconds / 60));
   const hours = Math.floor(minutes / 60);
   const rest = minutes % 60;
   return hours ? `${hours}:${String(rest).padStart(2, "0")}` : String(rest);
 }
 
-function verdictLabel(verdict: string): string {
+export function verdictLabel(verdict: string): string {
   const labels: Record<string, string> = {
     OK: "AC",
     WRONG_ANSWER: "WA",
@@ -88,11 +92,11 @@ function verdictLabel(verdict: string): string {
   return labels[verdict] || verdict.replaceAll("_", " ");
 }
 
-function verdictTitle(verdict: string): string {
+export function verdictTitle(verdict: string): string {
   return verdict ? verdict.replaceAll("_", " ") : "In queue";
 }
 
-function verdictTone(verdict: string): string {
+export function verdictTone(verdict: string): string {
   if (verdict === "OK") return "ok";
   if (!verdict || verdict === "TESTING") return "pending";
   return "err";
@@ -185,43 +189,58 @@ export function NativeSubmitPage({
     skipDraftLoad.current = seed.problemIndex !== problemIndex;
     setProblemIndex(seed.problemIndex);
     setCode(seed.code);
-    setDraftReadyKey(`${contest.id}:${seed.problemIndex}`);
+    setDraftReadyKey(`${contest.id}:${seed.problemIndex}:${seed.languageId ?? languageId}`);
     if (seed.languageId) setLanguageId(seed.languageId);
-  }, [seed, contest.id, problemIndex]);
+  }, [seed, contest.id, problemIndex, languageId]);
 
   useEffect(() => {
     if (!problemIndex) return;
     if (skipDraftLoad.current) {
       skipDraftLoad.current = false;
-      setDraftReadyKey(`${contest.id}:${problemIndex}`);
+      setDraftReadyKey(`${contest.id}:${problemIndex}:${languageId}`);
       return;
     }
     let cancelled = false;
     setDraftReadyKey("");
-    fetchJson<{ code?: string }>(`/api/draft/${contest.id}/${problemIndex}`)
+    fetchJson<{ code?: string }>(`/api/draft/${contest.id}/${problemIndex}?lang=${languageId}`)
       .then((body) => {
         if (cancelled) return;
         setCode(body.code || "");
-        setDraftReadyKey(`${contest.id}:${problemIndex}`);
+        setDraftReadyKey(`${contest.id}:${problemIndex}:${languageId}`);
       })
       .catch((error) => { if (!cancelled) setResult({ tone: "err", message: errorMessage(error) }); });
     return () => { cancelled = true; };
-  }, [contest.id, problemIndex]);
+  }, [contest.id, problemIndex, languageId]);
 
   useEffect(() => {
-    if (!problemIndex || draftReadyKey !== `${contest.id}:${problemIndex}`) return;
+    if (!problemIndex || draftReadyKey !== `${contest.id}:${problemIndex}:${languageId}`) return;
     const timer = setTimeout(() => {
-      fetch(`/api/draft/${contest.id}/${problemIndex}`, {
+      fetch(`/api/draft/${contest.id}/${problemIndex}?lang=${languageId}`, {
         method: "PUT",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ code }),
+        body: JSON.stringify({ code, langId: languageId }),
       }).then((response) => {
         if (!response.ok) throw new Error(`HTTP ${response.status}`);
         setDraftState(text(lang, "草稿已保存", "Draft saved"));
       }).catch(() => setDraftState(text(lang, "草稿保存失败", "Draft save failed")));
     }, 500);
     return () => clearTimeout(timer);
-  }, [code, contest.id, problemIndex, draftReadyKey, lang]);
+  }, [code, contest.id, problemIndex, languageId, draftReadyKey, lang]);
+
+  const saveDraftNow = () => {
+    if (!problemIndex) return;
+    setDraftState(text(lang, "正在保存…", "Saving…"));
+    fetch(`/api/draft/${contest.id}/${problemIndex}?lang=${languageId}`, {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ code, langId: languageId }),
+    })
+      .then((response) => {
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        setDraftState(text(lang, "草稿已保存 ✓", "Draft saved ✓"));
+      })
+      .catch(() => setDraftState(text(lang, "草稿保存失败", "Draft save failed")));
+  };
 
   const submit = () => {
     if (!isElectronApp) return;
@@ -234,6 +253,7 @@ export function NativeSubmitPage({
   };
 
   const langKey = PRISM_LANG_BY_CF_ID[languageId] || "cpp";
+
   return (
     <div className="container native-cf-page">
       <div className="card native-submit">
@@ -270,13 +290,47 @@ export function NativeSubmitPage({
           >
             <span>{text(lang, "提交", "Submit")}</span>
           </button>
+          <button
+            type="button"
+            className="editor-template-btn"
+            onClick={() => {
+              const tpl = getDefaultTemplate(langKey);
+              if (!tpl) return;
+              if (
+                !code.trim() ||
+                window.confirm(text(lang, "当前已有代码，确定替换为模板吗？", "Replace current code with template?"))
+              ) {
+                setCode(tpl);
+              }
+            }}
+            title={text(lang, "插入当前语言快速 I/O 模板", "Insert template")}
+          >
+            <span>⚡</span>
+            <span>{text(lang, "模板", "Template")}</span>
+          </button>
+          <button
+            type="button"
+            className="editor-reset-btn"
+            onClick={() => {
+              if (!code.trim()) return;
+              if (window.confirm(text(lang, "确定重置并清空当前代码吗？", "Reset and clear current code?"))) {
+                setCode("");
+              }
+            }}
+            title={text(lang, "重置并清空当前代码", "Reset code")}
+          >
+            <span>↺</span>
+            <span>{text(lang, "重置", "Reset")}</span>
+          </button>
         </div>
         {/* The editor and draft autosave stay fully usable in the browser —
             only the submit step is blocked by Turnstile's domain binding. */}
         {!isElectronApp && <CfSubmitUnsupported />}
-        <CodeEditor value={code} onChange={setCode} langKey={langKey} />
+        <CodeEditor value={code} onChange={setCode} langKey={langKey} onSave={saveDraftNow} />
         <div className="native-submit-foot">
-          <span>{draftState}</span>
+          <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+            <span>{draftState}</span>
+          </div>
         </div>
         {result && <div className={`native-result ${result.tone}`}>{result.message}</div>}
         {verificationPanel}
@@ -290,20 +344,34 @@ export function NativeStandingsPage({ contest, refreshTick }: { contest: Contest
   const [page, setPage] = useState(1);
   const [query, setQuery] = useState("");
   const [handle, setHandle] = useState("");
+  const [friendsList, setFriendsList] = useState<string[]>([]);
   const [data, setData] = useState<Standings | null>(() => readNativeCache(standingsCacheKey(contest.id, 1, "")));
   const [loading, setLoading] = useState(() => !readNativeCache(standingsCacheKey(contest.id, 1, "")));
   const [error, setError] = useState("");
   const pageSize = 50;
 
   useEffect(() => {
+    fetchJson<{ ok: boolean; friends: { handle: string }[] }>("/api/friends")
+      .then((res) => {
+        if (res?.friends) {
+          setFriendsList(res.friends.map((f) => f.handle));
+        }
+      })
+      .catch(() => {});
+  }, [refreshTick]);
+
+  const friendSet = useMemo(() => new Set(friendsList.map((h) => h.toLowerCase())), [friendsList]);
+
+  useEffect(() => {
     let cancelled = false;
-    const cacheKey = standingsCacheKey(contest.id, page, handle);
+    const effectiveHandle = handle;
+    const cacheKey = standingsCacheKey(contest.id, page, effectiveHandle);
     const cached = readNativeCache<Standings>(cacheKey);
     if (cached) setData(cached);
     else setLoading(true);
     setError("");
     const params = new URLSearchParams({ from: String((page - 1) * pageSize + 1), count: String(pageSize) });
-    if (handle) params.set("handles", handle);
+    if (effectiveHandle) params.set("handles", effectiveHandle);
     if (refreshTick > 0) params.set("refresh", "1");
     fetchJson<Standings>(`/api/contests/${contest.id}/standings?${params}`)
       .then((body) => {
@@ -343,12 +411,25 @@ export function NativeStandingsPage({ contest, refreshTick }: { contest: Contest
             <table className="native-table standings-table">
               <thead><tr><th>#</th><th>Handle</th><th>{text(lang, "分数", "Score")}</th><th>{text(lang, "罚时", "Penalty")}</th>{data?.problems.map((problem) => <th key={problem.index}>{problem.index}</th>)}</tr></thead>
               <tbody>
-                {data?.rows.map((row) => (
-                  <tr key={`${row.rank}:${row.handle}`}>
-                    <td className="native-rank">{row.rank}</td><td className="native-handle">{row.handle}</td><td>{row.points}</td><td>{formatPenalty(row.penalty)}</td>
-                    {row.problemResults.map((problemResult, index) => <td key={index} className={problemResult.points > 0 ? "cell-ok" : problemResult.rejectedAttemptCount > 0 ? "cell-err" : "cell-empty"}>{problemResult.points > 0 ? `+${problemResult.rejectedAttemptCount || ""}` : problemResult.rejectedAttemptCount > 0 ? `-${problemResult.rejectedAttemptCount}` : "·"}</td>)}
-                  </tr>
-                ))}
+                {data?.rows.map((row) => {
+                  const isFriend = friendSet.has(row.handle.toLowerCase());
+                  return (
+                    <tr key={`${row.rank}:${row.handle}`} style={isFriend ? { background: "rgba(180, 83, 9, 0.05)" } : undefined}>
+                      <td className="native-rank">{row.rank}</td>
+                      <td className="native-handle" style={{ fontWeight: isFriend ? 700 : undefined }}>
+                        {isFriend && <span title="Followed Friend" style={{ marginRight: 4, cursor: "default" }}>⭐</span>}
+                        {row.handle}
+                      </td>
+                      <td>{row.points}</td>
+                      <td>{formatPenalty(row.penalty)}</td>
+                      {row.problemResults.map((problemResult, index) => (
+                        <td key={index} className={problemResult.points > 0 ? "cell-ok" : problemResult.rejectedAttemptCount > 0 ? "cell-err" : "cell-empty"}>
+                          {problemResult.points > 0 ? `+${problemResult.rejectedAttemptCount || ""}` : problemResult.rejectedAttemptCount > 0 ? `-${problemResult.rejectedAttemptCount}` : "·"}
+                        </td>
+                      ))}
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
             {!loading && data?.rows.length === 0 && <div className="native-empty">{text(lang, "没有找到榜单记录。", "No standings rows found.")}</div>}
@@ -364,11 +445,13 @@ export function NativeSubmissionsPage({
   refreshTick,
   watch,
   onWatchComplete,
+  onLoadIntoEditor,
 }: {
   contest: Contest;
   refreshTick: number;
   watch?: SubmissionWatch | null;
   onWatchComplete?: () => void;
+  onLoadIntoEditor?: (code: string, problemIndex: string, langId?: number) => void;
 }) {
   const [lang] = useLang();
   const [page, setPage] = useState(1);
@@ -376,6 +459,7 @@ export function NativeSubmissionsPage({
   const [data, setData] = useState<SubmissionResult[] | null>(() => readNativeCache(submissionsCacheKey(contest.id, 1)));
   const [loading, setLoading] = useState(() => !readNativeCache(submissionsCacheKey(contest.id, 1)));
   const [error, setError] = useState("");
+  const [selectedSubmission, setSelectedSubmission] = useState<SubmissionResult | null>(null);
   const pageSize = 50;
   const onWatchCompleteRef = useRef(onWatchComplete);
   onWatchCompleteRef.current = onWatchComplete;
@@ -451,7 +535,17 @@ export function NativeSubmissionsPage({
               <tbody>
                 {data?.map((submission) => (
                   <tr key={submission.id} className={isWatchedSubmission(submission) ? "is-watched" : undefined}>
-                    <td>{submission.id}</td><td className="native-handle">{submission.contestId}{submission.problemIndex}</td>
+                    <td>
+                      <button
+                        type="button"
+                        className="submission-id-btn"
+                        onClick={() => setSelectedSubmission(submission)}
+                        title={lang === "zh" ? "点击查看提交代码" : "View source code"}
+                      >
+                        {submission.id}
+                      </button>
+                    </td>
+                    <td className="native-handle">{submission.contestId}{submission.problemIndex}</td>
                     <td><span className={`verdict-pill ${verdictTone(submission.verdict)}`} title={verdictTitle(submission.verdict)}>{verdictLabel(submission.verdict)}</span></td>
                     <td>{submission.passedTestCount}</td><td>{submission.programmingLanguage}</td><td>{submission.timeConsumedMillis} ms</td>
                     <td>{submission.memoryConsumedBytes ? `${Math.round(submission.memoryConsumedBytes / 1024)} KB` : "—"}</td>
@@ -464,6 +558,14 @@ export function NativeSubmissionsPage({
           </div>
         )}
       </div>
+
+      {selectedSubmission && (
+        <SubmissionViewerModal
+          submission={selectedSubmission}
+          onClose={() => setSelectedSubmission(null)}
+          onLoadIntoEditor={onLoadIntoEditor}
+        />
+      )}
     </div>
   );
 }

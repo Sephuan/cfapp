@@ -2,10 +2,14 @@
 // chat/completions (stream and non-stream). Used by Settings so the user can
 // pick a model and verify the key/base URL without leaving the page.
 
+import { withNetworkOptions } from "./net";
+
 export type AiCreds = {
   baseUrl: string;
   apiKey: string;
   model?: string;
+  proxy?: string;
+  verifySsl?: boolean;
 };
 
 function normalizeBase(baseUrl: string): string {
@@ -28,11 +32,11 @@ export async function listAiModels(
   if (!base) return { error: "Base URL is empty" };
   if (!creds.apiKey) return { error: "API key is empty" };
   try {
-    const r = await fetch(`${base}/models`, {
+    const r = await fetch(`${base}/models`, withNetworkOptions({ proxy: creds.proxy, verifySsl: creds.verifySsl } as any, {
       method: "GET",
       headers: authHeaders(creds.apiKey),
       signal: opts?.signal ?? AbortSignal.timeout(20_000),
-    });
+    }));
     const text = await r.text();
     if (!r.ok) {
       return { error: `Upstream ${r.status}: ${text.slice(0, 200)}` };
@@ -76,7 +80,7 @@ export async function testAiChat(
   if (!creds.model?.trim()) return { ok: false, error: "Model is empty", latencyMs: 0 };
 
   try {
-    const r = await fetch(`${base}/chat/completions`, {
+    const r = await fetch(`${base}/chat/completions`, withNetworkOptions({ proxy: creds.proxy, verifySsl: creds.verifySsl } as any, {
       method: "POST",
       headers: authHeaders(creds.apiKey),
       body: JSON.stringify({
@@ -87,7 +91,7 @@ export async function testAiChat(
         stream: creds.stream,
       }),
       signal: opts?.signal ?? AbortSignal.timeout(30_000),
-    });
+    }));
     if (!r.ok) {
       const t = await r.text();
       return { ok: false, error: `Upstream ${r.status}: ${t.slice(0, 200)}`, latencyMs: Date.now() - t0 };
@@ -170,7 +174,7 @@ async function pingChatOnce(
   if (!creds.model?.trim()) return { ...baseShot, error: "Model is empty" };
 
   try {
-    const r = await fetch(`${base}/chat/completions`, {
+    const r = await fetch(`${base}/chat/completions`, withNetworkOptions({ proxy: creds.proxy, verifySsl: creds.verifySsl } as any, {
       method: "POST",
       headers: authHeaders(creds.apiKey),
       body: JSON.stringify({
@@ -181,7 +185,7 @@ async function pingChatOnce(
         stream: false,
       }),
       signal: opts?.signal ?? AbortSignal.timeout(30_000),
-    });
+    }));
     const latencyMs = Date.now() - t0;
     if (!r.ok) {
       const t = await r.text().catch(() => "");

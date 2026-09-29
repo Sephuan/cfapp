@@ -17,6 +17,7 @@ import { ProblemsPage } from "./pages/ProblemsPage";
 import { ProblemPage } from "./pages/ProblemPage";
 import { SettingsPage } from "./pages/SettingsPage";
 import { StatsPage } from "./pages/StatsPage";
+import { FriendsPage } from "./pages/FriendsPage";
 import {
   CfSubmitUnsupported,
   NativeStandingsPage,
@@ -36,6 +37,8 @@ declare global {
   interface Window {
     cfapp?: {
       logoutCf: () => Promise<{ ok: boolean; error?: string }>;
+      syncLogin?: () => Promise<{ ok: boolean; error?: string }>;
+      onLoginChanged?: (cb: () => void) => () => void;
       printToPdf?: () => Promise<{ ok: boolean; base64?: string; error?: string }>;
       previewPdf?: (payload: { base64: string; defaultName: string }) => Promise<{ ok: boolean; error?: string }>;
       copyImage?: (payload: { base64: string }) => Promise<{ ok: boolean; error?: string }>;
@@ -110,12 +113,27 @@ function App() {
   const route = hist.route.page;
   const activeTab = hist.route.tab;
   // Push a new page (clears any active tab). Used by all in-app navigation.
-  const goPage = (page: Route) => hist.push({ page, tab: null });
+  const goPage = (page: Route) => {
+    if (sameRoute(route, page) && activeTab === null) return;
+    const isCurrentOverlay = route.kind === "settings" || route.kind === "stats" || route.kind === "friends";
+    const isNextOverlay = page.kind === "settings" || page.kind === "stats" || page.kind === "friends";
+    if (isCurrentOverlay && isNextOverlay) {
+      hist.replace({ page, tab: null });
+    } else {
+      hist.push({ page, tab: null });
+    }
+  };
   // Step UP one level (topbar ‹). Like goPage it clears the tab, but it preserves
   // the forward stack so the paired › can walk back down — see useHistoryStack.up.
   const goUp = (page: Route) => hist.up({ page, tab: null });
   // Overlay a CF tab on the current page (keeps the page mounted underneath).
-  const goTab = (tab: BottomTab) => hist.push({ page: route, tab });
+  const goTab = (tab: BottomTab) => {
+    if (activeTab !== null) {
+      hist.replace({ page: route, tab });
+    } else {
+      hist.push({ page: route, tab });
+    }
+  };
   const [theme, setTheme] = useState<"light" | "dark">(() => {
     try {
       const saved = localStorage.getItem("cfapp:theme");
@@ -168,6 +186,7 @@ function App() {
       })
       .catch(() => {});
   }, []);
+
 
   // CF context — drives default URLs for the bottom-bar tabs. Tracks the
   // most recently visited contest/problem so Submit/Standings/My subs know
@@ -507,19 +526,37 @@ function App() {
     return () => clearInterval(timer);
   }, [nativeSubmitBrowserOpen, cfTabsMode]);
 
-  // Topbar Back (‹) is "up one level", NOT raw history. backRoute() resolves the
-  // target for the current state:
-  //   - a CF tab open, or a Settings / Stats overlay → back to the content page
-  //     you came from (nearest problem / problem-list in history), never a
-  //     Standings / Submit / My-subs tab you merely passed through;
-  //   - problem → its problem list → contest list, one structural step at a time.
-  // Returns null only at the very top (contest list, no overlay), where Back is
-  // disabled. Forward still walks the raw app history when a forward entry exists.
+  const onNavigateProblems = () => {
+    if (route.kind === "problem") {
+      goPage({ kind: "problems", contest: route.contest });
+    } else if (ctxContest) {
+      goPage({ kind: "problems", contest: ctxContest });
+    }
+  };
+
+  const contentLabel = route.kind === "problem"
+    ? (lang === "zh" ? "题面" : "Problem")
+    : route.kind === "problems"
+    ? (lang === "zh" ? "题目列表" : "Problems")
+    : (lang === "zh" ? "比赛" : "Contests");
+
+  // Topbar Back (‹):
+  // 1. If a tab or overlay is open, back closes it and restores previous view.
+  // 2. If the user navigated here via history stack, hist.back() walks backwards.
+  // 3. Fallback to structural upRoute when history is empty.
   const backTarget = backRoute(hist.route, hist.past);
   const onTopBack = () => {
-    // goUp (not goPage): preserves the forward stack so › steps back down to
-    // exactly where we came from, making ‹ / › a paired breadcrumb cursor.
-    if (backTarget) goUp(backTarget);
+    if (activeTab) {
+      hist.replace({ page: route, tab: null });
+      return;
+    }
+    if (backTarget) {
+      goUp(backTarget);
+      return;
+    }
+    if (hist.past.length > 0) {
+      hist.back();
+    }
   };
   const onTopForward = () => hist.forward();
   const onTopRefresh = () => {
@@ -562,18 +599,20 @@ function App() {
     if (activeTab === "mysubs") setMysubsUrl(home);
   };
 
-  // Bottom "Main" — distinct from the top-left ⌂ (which always jumps to the
-  // contest list). Main returns you to the content you were last reading: the
-  // most recent problem statement OR contest problem-list in history (equal
-  // priority, nearest wins). So closing a Standings/Submit/My-subs tab lands
-  // you back on the problem or list you came from, not at the top of the app.
-  // Falls back to the contest list when no content page was ever opened.
+  // Bottom "Main" / Content navigation:
+  // - If an overlay (Stats, Friends, Settings) or CF tab is active, return to last reading content.
+  // - If already on a content page, scroll to top smoothly rather than navigating away.
   const onMain = () => {
-    const target = mainReturnRoute(hist.route, hist.past);
-    // Already on the target page with no tab overlaid → nothing to do (avoids a
-    // no-op history entry that would then need an extra Back to escape).
-    if (!activeTab && sameRoute(route, target)) return;
-    goPage(target);
+    if (activeTab) {
+      hist.replace({ page: route, tab: null });
+      return;
+    }
+    if (route.kind === "friends" || route.kind === "stats" || route.kind === "settings") {
+      const target = mainReturnRoute(hist.route, hist.past);
+      goPage(target);
+      return;
+    }
+    window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
   // Re-assert the bar clamp whenever the app re-renders (the chrome bars are
@@ -617,7 +656,7 @@ function App() {
   // Back (‹) is enabled whenever backRoute() found a level to go up to (an open
   // tab / overlay to close, or a page above the contest list). Forward reflects
   // the raw app-history forward stack.
-  const canBack = backTarget !== null;
+  const canBack = hist.canBack || backTarget !== null;
   const canForward = hist.canForward;
   // Touch navTick so the refresh button's active-webview state stays current.
   void navTick;
@@ -634,6 +673,7 @@ function App() {
         onHome={onTopHome}
         onRefresh={onTopRefresh}
         onSettings={() => goPage({ kind: "settings" })}
+        onNavigateProblems={onNavigateProblems}
         theme={theme}
         onToggleTheme={() => setTheme(t => t === "dark" ? "light" : "dark")}
         onOpenLogin={onOpenLogin}
@@ -645,14 +685,51 @@ function App() {
         {route.kind === "contests" && <ContestsPage refreshTick={mainRefreshTick} onPick={c => goPage({ kind: "problems", contest: c })} />}
         {route.kind === "problems" && <ProblemsPage refreshTick={mainRefreshTick} contest={route.contest}
           onPick={p => goPage({ kind: "problem", contest: route.contest, problem: p })} />}
-        {route.kind === "problem" && <ProblemPage refreshTick={mainRefreshTick} contest={route.contest} problem={route.problem}
-          onOpenSubmitTab={onOpenSubmitTab} submitMode={cfTabsMode} />}
+        {route.kind === "problem" && (
+          <ProblemPage
+            refreshTick={mainRefreshTick}
+            contest={route.contest}
+            problem={route.problem}
+            onOpenSubmitTab={onOpenSubmitTab}
+            submitMode={cfTabsMode}
+            onBackToProblems={() => goPage({ kind: "problems", contest: route.contest })}
+          />
+        )}
         {route.kind === "settings" && <SettingsPage theme={theme} onToggleTheme={() => setTheme(t => t === "dark" ? "light" : "dark")} onConfigChange={config => {
           storeCfTabsMode(config.cfTabsMode);
           setCfTabsMode(config.cfTabsMode);
         }} />}
         {route.kind === "stats" && <StatsPage refreshTick={mainRefreshTick} />}
+        {route.kind === "friends" && (
+          <FriendsPage
+            refreshTick={mainRefreshTick}
+            onPickProblem={(contestId, problemIndex, problemName) => {
+              goPage({
+                kind: "problem",
+                contest: {
+                  id: contestId,
+                  name: `Contest ${contestId}`,
+                  phase: "FINISHED",
+                  durationSeconds: 7200,
+                  startTimeSeconds: 0,
+                  type: "CF",
+                },
+                problem: {
+                  contestId,
+                  index: problemIndex,
+                  name: problemName || problemIndex,
+                  type: "PROGRAMMING",
+                  points: 500,
+                  tags: [],
+                  rating: 1200,
+                },
+              });
+            }}
+          />
+
+        )}
       </div>
+
       {cfTabsMode === "api" && ctxContest && nativeSubmitMounted && (
         <div style={{ display: activeTab === "submit" ? "block" : "none" }}>
           <NativeSubmitPage
@@ -690,6 +767,27 @@ function App() {
             refreshTick={mainRefreshTick}
             watch={pendingSubmissionWatch?.contestId === ctxContest.id ? pendingSubmissionWatch : null}
             onWatchComplete={onWatchComplete}
+            onLoadIntoEditor={(code, problemIndex, langId) => {
+              const currentLang = langId || 89;
+              fetch(`/api/draft/${ctxContest.id}/${problemIndex}?lang=${currentLang}`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ code }),
+              }).catch(() => {});
+              goPage({
+                kind: "problem",
+                contest: ctxContest,
+                problem: {
+                  contestId: ctxContest.id,
+                  index: problemIndex,
+                  name: `${ctxContest.id}${problemIndex}`,
+                  type: "PROGRAMMING",
+                  points: 500,
+                  tags: [],
+                  rating: 1200,
+                },
+              });
+            }}
           />
         </div>
       )}
@@ -715,9 +813,12 @@ function App() {
         active={activeTab}
         activeRoute={route.kind}
         hasContest={!!ctxContest}
+        contentLabel={contentLabel}
         onSwitch={onSwitchTab}
         onMain={onMain}
+        onNavigateProblems={onNavigateProblems}
         onNavigateStats={() => goPage({ kind: "stats" })}
+        onNavigateFriends={() => goPage({ kind: "friends" })}
       />
     </>
   );

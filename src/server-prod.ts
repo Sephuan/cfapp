@@ -16,6 +16,11 @@ import {
   getUserStatus, getUserRatingHistory,
   serveAvatar,
   CookieJar,
+  withNetworkOptions,
+  getUsersInfo,
+  getFriendsFromCf,
+  jarFetchViaCurl,
+  decodeEntities,
 } from "./api";
 import { mergeContestAc, mergeContestAcBulk, recordProblemCount, loadAcSummary, loadContestAc } from "./ac-store";
 import { buildTranslateMessages } from "./api/translate-prompt";
@@ -28,6 +33,9 @@ import {
   customFontFile, importCustomFontFromPath, MS_GEORGIA_FAMILY,
 } from "./custom-fonts";
 import { loadDraft, saveDraft } from "./server-lib/drafts";
+import { loadCachedSubmissionCode, saveCachedSubmissionCode, deleteCachedSubmissionCode } from "./server-lib/submission-cache";
+import { loadFriends, addFriend, removeFriend, isFriend, importFriends, validateHandle } from "./server-lib/friends";
+
 import { json } from "./server-lib/json";
 import { sanitize } from "./server-lib/sanitize";
 import { buildCompanionProblem, normalizeJudgePort, sendToJudge } from "./server-lib/vscode-judge";
@@ -97,6 +105,7 @@ async function currentHandle(): Promise<string> {
 
 
 const server = Bun.serve({
+  hostname: process.env.CFAPP_HOST ?? "127.0.0.1",
   port: Number(process.env.PORT ?? 3000),
   // Keep at Bun's max: CF standings can take 10+s, and a long AI translation
   // may spin before the first byte — 60s would drop the socket mid-stream.
@@ -373,6 +382,60 @@ const server = Bun.serve({
       } catch (e: any) { return json({ error: e.message }, { status: 500 }); }
     },
 
+    "/api/contests/:id/submissions/:subId/source": {
+      GET: async (req) => {
+        try {
+          const id = Number(req.params.id);
+          const subId = Number(req.params.subId);
+          if (!Number.isInteger(id) || !Number.isInteger(subId)) {
+            return json({ ok: false, error: "invalid id" }, { status: 400 });
+          }
+          const force = new URL(req.url).searchParams.get("refresh") === "1";
+          if (force) {
+            deleteCachedSubmissionCode(id, subId);
+          } else {
+            const cached = loadCachedSubmissionCode(id, subId);
+            if (cached) {
+              return json({ ok: true, code: cached, cached: true });
+            }
+          }
+          // 2. Try fetching from Codeforces
+          cfJar = loadCodeforcesCookieJar();
+          const url = `https://codeforces.com/contest/${id}/submission/${subId}`;
+          const res = await jarFetchViaCurl(cfJar, url, { headers: { "User-Agent": cfJar.userAgent() } });
+          if (!res.ok) return json({ ok: false, status: res.status });
+          const html = await res.text();
+          const match = html.match(/<pre[^>]*id=["']program-source-text["'][^>]*>([\s\S]*?)<\/pre>/i);
+          if (match && match[1]) {
+            const formatted = saveCachedSubmissionCode(id, subId, match[1]);
+            return json({ ok: true, code: formatted });
+          }
+          return json({ ok: false, error: "source not found" });
+        } catch (e: any) {
+          return json({ ok: false, error: e.message });
+        }
+      },
+      POST: async (req) => {
+        try {
+          const id = Number(req.params.id);
+          const subId = Number(req.params.subId);
+          if (!Number.isInteger(id) || !Number.isInteger(subId)) {
+            return json({ ok: false, error: "invalid id" }, { status: 400 });
+          }
+          const body = await req.json().catch(() => ({}));
+          const code = typeof body.code === "string" ? body.code : "";
+          const language = typeof body.language === "string" ? body.language : undefined;
+          if (!code.trim()) {
+            return json({ ok: false, error: "code required" }, { status: 400 });
+          }
+          const formatted = saveCachedSubmissionCode(id, subId, code, language);
+          return json({ ok: true, code: formatted });
+        } catch (e: any) {
+          return json({ ok: false, error: e.message }, { status: 500 });
+        }
+      },
+    },
+
     "/api/contests/:id/my-status": async (req) => {
       try {
         const id = Number(req.params.id);
@@ -498,6 +561,149 @@ const server = Bun.serve({
       } catch (e: any) { return json({ error: e.message }, { status: 500 }); }
     },
 
+    "/api/friends": async (req) => {
+      try {
+        const force = new URL(req.url).searchParams.get("refresh") === "1" || new URL(req.url).searchParams.get("force") === "true";
+        const friends = loadFriends();
+        const handles = friends.map((f) => f.handle);
+        let profiles: Record<string, any> = {};
+        if (handles.length > 0) {
+          try {
+            profiles = await getUsersInfo(config, handles, force);
+          } catch {
+            // non-fatal
+          }
+          await Promise.allSettled(
+            handles.map(async (h) => {
+              try {
+                const subs = await getUserStatus(config, h, force);
+                const solvedSet = new Set<string>();
+                for (const s of subs) {
+                  if (s.verdict === "OK") {
+                    const cid = s.problem?.contestId ?? s.contestId;
+                    const idx = s.problem?.index ?? s.problem?.name;
+                    solvedSet.add((cid != null && idx) ? `${cid}-${idx}` : (s.problem?.name || String(s.id)));
+                  }
+                }
+                const key = h.toLowerCase();
+                if (!profiles[key]) {
+                  profiles[key] = { handle: h };
+                }
+                profiles[key].solvedCount = solvedSet.size;
+                profiles[key].totalSubmissions = subs.length;
+                profiles[h] = profiles[key];
+              } catch {
+                // non-fatal
+              }
+            })
+          );
+        }
+        return json({ ok: true, friends, profiles });
+      } catch (e: any) {
+        return json({ error: e.message }, { status: 500 });
+      }
+    },
+
+    "/api/friends/import-cf": {
+      POST: async () => {
+        try {
+          const handles = await getFriendsFromCf(config);
+          const { friends, importedCount } = importFriends(handles, "CF 星标好友");
+          return json({ ok: true, importedCount, totalFriends: friends.length, friends });
+        } catch (e: any) {
+          return json({ error: e.message || "Failed to import friends from Codeforces" }, { status: 400 });
+        }
+      },
+    },
+
+    "/api/friends/batch": {
+      POST: async (req) => {
+        try {
+          const body = await req.json().catch(() => ({}));
+          const handles: string[] = Array.isArray(body?.handles)
+            ? body.handles
+            : typeof body?.handles === "string"
+            ? body.handles.split(/[\s,]+/).filter(Boolean)
+            : [];
+          if (handles.length === 0) {
+            return json({ error: "No handles provided" }, { status: 400 });
+          }
+          const notePrefix = typeof body?.note === "string" ? body.note : undefined;
+          const { friends, importedCount } = importFriends(handles, notePrefix);
+          return json({ ok: true, importedCount, totalFriends: friends.length, friends });
+        } catch (e: any) {
+          return json({ error: e.message || "Failed to batch add friends" }, { status: 400 });
+        }
+      },
+    },
+
+    "/api/friends/:handle": {
+
+      POST: async (req) => {
+        try {
+          const body = await req.json().catch(() => ({}));
+          const { friends, added } = addFriend(req.params.handle, body?.note);
+          return json({ ok: true, friends, added });
+        } catch (e: any) {
+          return json({ error: e.message }, { status: 400 });
+        }
+      },
+      DELETE: (req) => {
+        try {
+          const { friends, removed } = removeFriend(req.params.handle);
+          return json({ ok: true, friends, removed });
+        } catch (e: any) {
+          return json({ error: e.message }, { status: 400 });
+        }
+      },
+    },
+
+    "/api/user/profile/:handle": async (req) => {
+      try {
+        const force = new URL(req.url).searchParams.get("refresh") === "1" || new URL(req.url).searchParams.get("force") === "true";
+        const handle = validateHandle(req.params.handle);
+        const info = await getUserInfo(config, handle, force);
+        const followed = isFriend(handle);
+        let recentSubmissions: any[] = [];
+        let solvedCount = 0;
+        let totalSubmissions = 0;
+        try {
+          const allSubs = await getUserStatus(config, handle, force);
+          totalSubmissions = allSubs.length;
+          const solvedSet = new Set<string>();
+          for (const s of allSubs) {
+            if (s.verdict === "OK") {
+              const cid = s.problem?.contestId ?? s.contestId;
+              const idx = s.problem?.index ?? s.problem?.name;
+              solvedSet.add((cid != null && idx) ? `${cid}-${idx}` : (s.problem?.name || String(s.id)));
+            }
+          }
+          solvedCount = solvedSet.size;
+          recentSubmissions = allSubs.slice(0, 15);
+        } catch (e: any) {
+          console.error(`[cfapp] getUserStatus failed for ${handle}:`, e?.message || e);
+        }
+        let ratingChanges: any[] = [];
+        try {
+          const allChanges = await getUserRatingHistory(config, handle, force);
+          ratingChanges = allChanges.slice(-8);
+        } catch {
+          // non-fatal
+        }
+        return json({
+          ok: true,
+          info: { ...info, tier: ratingTier(info.rating) },
+          isFriend: followed,
+          solvedCount,
+          totalSubmissions,
+          recentSubmissions,
+          ratingChanges,
+        });
+      } catch (e: any) {
+        return json({ error: e.message }, { status: 404 });
+      }
+    },
+
     "/api/auth/logout": {
       POST: () => {
         try {
@@ -511,14 +717,20 @@ const server = Bun.serve({
     },
 
     "/api/draft/:id/:index": {
-      GET: (req) => json({ code: loadDraft(req.params.id, req.params.index) }),
+      GET: (req) => {
+        const u = new URL(req.url);
+        const lang = u.searchParams.get("lang") ?? undefined;
+        return json({ code: loadDraft(req.params.id, req.params.index, lang) });
+      },
       PUT: async (req) => {
         try {
-          const { code } = await req.json();
+          const u = new URL(req.url);
+          const { code, lang: bodyLang, langId } = await req.json();
+          const lang = u.searchParams.get("lang") ?? bodyLang ?? (langId !== undefined ? String(langId) : undefined);
           if (code !== undefined && typeof code !== "string") {
             return json({ error: "code must be a string" }, { status: 400 });
           }
-          saveDraft(req.params.id, req.params.index, code ?? "");
+          saveDraft(req.params.id, req.params.index, code ?? "", lang);
           return json({ ok: true });
         } catch (e: any) {
           return json({ error: e.message }, { status: 500 });
@@ -558,7 +770,9 @@ const server = Bun.serve({
           const body = await req.json().catch(() => ({}));
           const baseUrl = String(body?.baseUrl ?? config.ai.baseUrl ?? "").trim();
           const apiKey = String(body?.apiKey ?? config.ai.apiKey ?? "");
-          const result = await listAiModels({ baseUrl, apiKey });
+          const proxy = body?.proxy !== undefined ? body.proxy : config.proxy;
+          const verifySsl = body?.verifySsl !== undefined ? body.verifySsl : config.verifySsl;
+          const result = await listAiModels({ baseUrl, apiKey, proxy, verifySsl });
           if ("error" in result) return json({ error: result.error }, { status: 502 });
           return json({ models: result.models });
         } catch (e: any) {
@@ -577,7 +791,9 @@ const server = Bun.serve({
           const apiKey = String(body?.apiKey ?? config.ai.apiKey ?? "");
           const model = String(body?.model ?? config.ai.model ?? "").trim();
           const stream = !!body?.stream;
-          const result = await testAiChat({ baseUrl, apiKey, model, stream });
+          const proxy = body?.proxy !== undefined ? body.proxy : config.proxy;
+          const verifySsl = body?.verifySsl !== undefined ? body.verifySsl : config.verifySsl;
+          const result = await testAiChat({ baseUrl, apiKey, model, stream, proxy, verifySsl });
           if (!result.ok) return json(result, { status: 502 });
           return json(result);
         } catch (e: any) {
@@ -600,6 +816,8 @@ const server = Bun.serve({
             body?.requestIntervalMs ?? config.ai.requestIntervalMs ?? 200,
           );
           const rpm = Number(body?.rpm ?? config.ai.rpm ?? 0);
+          const proxy = body?.proxy !== undefined ? body.proxy : config.proxy;
+          const verifySsl = body?.verifySsl !== undefined ? body.verifySsl : config.verifySsl;
           const result = await probeAiRateLimit({
             baseUrl,
             apiKey,
@@ -607,6 +825,8 @@ const server = Bun.serve({
             concurrency,
             requestIntervalMs,
             rpm,
+            proxy,
+            verifySsl,
           });
           if (result.error && result.total === 0) {
             return json(result, { status: 400 });
@@ -655,7 +875,7 @@ const server = Bun.serve({
           // ("long text → silent no output").
           const ac = new AbortController();
           const headerTimer = setTimeout(() => ac.abort(), 60_000);
-          const r = await fetch(`${config.ai.baseUrl.replace(/\/+$/, "")}/chat/completions`, {
+          const r = await fetch(`${config.ai.baseUrl.replace(/\/+$/, "")}/chat/completions`, withNetworkOptions(config, {
             method: "POST",
             headers: {
               "content-type": "application/json",
@@ -668,7 +888,7 @@ const server = Bun.serve({
               stream: wantStream,
             }),
             signal: ac.signal,
-          }).finally(() => clearTimeout(headerTimer));
+          })).finally(() => clearTimeout(headerTimer));
           if (!r.ok) {
             const t = await r.text();
             return json({ error: `Upstream ${r.status}: ${t.slice(0, 200)}` }, { status: 502 });

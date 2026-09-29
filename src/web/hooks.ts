@@ -138,6 +138,9 @@ export function useHistoryStack<T>(initial: T) {
     setPresent(r);
     setFuture([]);
   };
+  const replace = (r: T) => {
+    setPresent(r);
+  };
   const back = () => {
     if (!past.length) return;
     const prev = past[past.length - 1]!;
@@ -173,6 +176,7 @@ export function useHistoryStack<T>(initial: T) {
     route: present,
     past,
     push,
+    replace,
     back,
     up,
     forward,

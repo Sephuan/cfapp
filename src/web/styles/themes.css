@@ -7,6 +7,7 @@
   --muted: #7a7368;
   --accent: #b45309;
   --accent-hover: #92400e;
+  --accent-contrast: #ffffff;
   --code-bg: #f6f1e6;
   /* Deep chestnut — warm leather book-spine, pairs with cream paper bg
    * and orange (#b45309) accent. */
@@ -103,6 +104,7 @@
   --muted: #998d7a;
   --accent: #e0a458;
   --accent-hover: #f0b870;
+  --accent-contrast: #15110d;
   --code-bg: #1a1612;
   --header-bg: #15110d;
   --header-text: #ece5d4;
@@ -296,29 +298,31 @@
 /* ---- obsidian (墨黑) ---- */
 [data-color-theme="obsidian"][data-theme="dark"],
 :root[data-color-theme="obsidian"] {
-  --bg: #ffffff; --surface: #f8f8f8; --border: #e4e4e4;
+  --bg: #ffffff; --surface: #f9f9f9; --border: #e0e0e0;
   --text: #111111; --muted: #666666;
-  --accent: #333333; --accent-hover: #111111;
-  --code-bg: #f0f0f0;
-  --header-bg: #111111; --header-text: #f0f0f0;
+  --accent: #111111; --accent-hover: #000000;
+  --accent-contrast: #ffffff;
+  --code-bg: #f4f4f4;
+  --header-bg: #111111; --header-text: #ffffff;
   --ok: #15803d; --err: #b91c1c; --warn: #b45309;
   --hl-red: #fecaca; --hl-green: #bbf7d0; --hl-blue: #bae6fd;
   --hl-yellow: #fef08a; --hl-purple: #ddd6fe;
-  --tok-keyword: #333333; --tok-string: #15803d; --tok-number: #7c3aed;
-  --tok-comment: #999999; --tok-fn: #1e40af; --tok-punct: #666666;
+  --tok-keyword: #111111; --tok-string: #15803d; --tok-number: #7c3aed;
+  --tok-comment: #888888; --tok-fn: #1e40af; --tok-punct: #666666;
   --tok-class: #be185d; --tok-op: #c2410c;
 }
 [data-color-theme="obsidian"][data-theme="dark"] {
-  --bg: #000000; --surface: #0a0a0a; --border: #1a1a1a;
-  --text: #f0f0f0; --muted: #808080;
-  --accent: #d0d0d0; --accent-hover: #e8e8e8;
-  --code-bg: #050505;
-  --header-bg: #000000; --header-text: #f0f0f0;
+  --bg: #000000; --surface: #111111; --border: #2c2c2c;
+  --text: #f5f5f5; --muted: #888888;
+  --accent: #f5f5f5; --accent-hover: #ffffff;
+  --accent-contrast: #000000;
+  --code-bg: #0a0a0a;
+  --header-bg: #080808; --header-text: #f5f5f5;
   --ok: #4ade80; --err: #f87171; --warn: #fbbf24;
   --hl-red: #5c1a1a; --hl-green: #1a3d1a; --hl-blue: #1a2d3d;
   --hl-yellow: #4a3a0a; --hl-purple: #3a1a4a;
-  --tok-keyword: #d0d0d0; --tok-string: #4ade80; --tok-number: #c4b5fd;
-  --tok-comment: #404040; --tok-fn: #60a5fa; --tok-punct: #666666;
+  --tok-keyword: #f5f5f5; --tok-string: #4ade80; --tok-number: #c4b5fd;
+  --tok-comment: #555555; --tok-fn: #60a5fa; --tok-punct: #888888;
   --tok-class: #f0a0d0; --tok-op: #f8a870;
 }
 

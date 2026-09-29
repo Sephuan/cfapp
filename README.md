@@ -4,7 +4,17 @@
 
 A Codeforces client with a polished web UI: contest/problem browser, server-rendered LaTeX (KaTeX), inline AI translation with persistent annotations, optional auto-translate (full / section / paragraph) with rate limits, statement export and image copy, a syntax-highlighted code editor with autosave, native standings and submission-history pages, an interactive stats dashboard, per-role fonts (including custom uploads), color themes and translation-annotation palettes, and an embedded Codeforces verification flow for real submissions.
 
-## What's new in 1.3.7
+## What's new in 1.3.8
+
+- **Friends & Following Dashboard**: browse followed friends, search any Codeforces handle, inspect live online status, real-time ratings, and recent submissions.
+- **Accurate Problem Solved Counts & Data Alignment**: accurate, deduplicated problem solved count calculation for all users and friends; dedicated aligned "Solved" table column with one-click header sorting.
+- **Instant Cache-First Navigation**: instant (0ms) profile loading using persisted data with silent background revalidation, eliminating blocking spinners and flickers.
+- **One-Click Codeforces Starred Friends Import & Batch Following**: synchronize starred friends directly from your Codeforces account or import multiple handles via batch input.
+- **Interactive PK Comparison**: side-by-side peak rating and problems solved comparison gauges between the current user and any friend.
+- **Embedded Submission Code Viewer**: inspect submission details, formatted code with syntax highlighting, and copy or download source code directly in-app.
+- **Development Hot-Reload**: Bun server now runs with `--watch` in development mode for seamless hot reload on file changes without app restarts.
+
+## Previous highlights (1.3.7)
 
 - **Contest start times on the homepage**: Settings now offers `off`, `upcoming` (default), and `all`. Upcoming contests show their local start date and time; `all` also shows the start date for contests that have begun or finished.
 - **Upcoming contests stay together**: future contests are placed before historical contests and sorted by the nearest start time, while historical contests remain newest-first.

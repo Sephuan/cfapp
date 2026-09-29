@@ -1,6 +1,7 @@
 // HTML entity decoding, tag stripping, and plain-text cleanup used by the
 // TUI statement renderer and auth HTML scrapers.
 import katex from "katex";
+import { normalizeMathJaxTex } from "./math";
 
 export function decodeEntities(s: string): string {
   return s
@@ -113,9 +114,10 @@ function toSuperscript(s: string): string {
 
 function renderLatex(expr: string, displayMode: boolean): string {
   try {
+    const cleaned = normalizeMathJaxTex(expr);
     // MathML output: every symbol is real Unicode (≤, ∑, π, αᵢ, …) and the
     // structure is semantic, so a small walker beats stripping HTML layout.
-    const mathml = katex.renderToString(expr, {
+    const mathml = katex.renderToString(cleaned, {
       displayMode,
       throwOnError: false,
       output: "mathml",

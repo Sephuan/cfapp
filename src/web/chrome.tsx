@@ -11,6 +11,7 @@ export function Topbar(props: {
   canBack: boolean; canForward: boolean;
   onBack: () => void; onForward: () => void;
   onHome: () => void; onRefresh: () => void; onSettings: () => void;
+  onNavigateProblems?: () => void;
   theme: "light" | "dark"; onToggleTheme: () => void;
   onOpenLogin: () => void;
   onLogout: () => void;
@@ -18,24 +19,121 @@ export function Topbar(props: {
   const { route, activeTab } = props;
   const [lang] = useLang();
   const crumbs = (() => {
-    if (activeTab === "submit")    return <span>{t(lang, "nav.submit")}</span>;
-    if (activeTab === "standings") return <span>{t(lang, "nav.standings")}</span>;
-    if (activeTab === "mysubs")    return <span>{t(lang, "nav.mysubs")}</span>;
-    if (activeTab === "login")     return <span>{t(lang, "nav.login")}</span>;
-    if (route.kind === "contests") return <span>{t(lang, "nav.contests")}</span>;
-    if (route.kind === "settings") return <span>{t(lang, "nav.settings")}</span>;
-    if (route.kind === "stats") return <span>{t(lang, "nav.statistics")}</span>;
-    if (route.kind === "problems") return <span>{route.contest.name}</span>;
-    return <span>{route.contest.name} / {route.problem.index}. {route.problem.name}</span>;
+    if (activeTab === "submit") {
+      return (
+        <>
+          <span className="crumb-sep">/</span>
+          {route.kind === "problem" && props.onNavigateProblems ? (
+            <a onClick={props.onNavigateProblems} title={lang === "zh" ? "返回比赛题目列表" : "Contest problems"}>
+              {route.contest.name}
+            </a>
+          ) : route.kind === "problems" ? (
+            <span>{route.contest.name}</span>
+          ) : null}
+          <span className="crumb-sep">/</span>
+          <span className="crumb-current">{t(lang, "nav.submit")}</span>
+        </>
+      );
+    }
+    if (activeTab === "standings") {
+      return (
+        <>
+          <span className="crumb-sep">/</span>
+          {route.kind === "problem" && props.onNavigateProblems ? (
+            <a onClick={props.onNavigateProblems} title={lang === "zh" ? "返回比赛题目列表" : "Contest problems"}>
+              {route.contest.name}
+            </a>
+          ) : route.kind === "problems" ? (
+            <span>{route.contest.name}</span>
+          ) : null}
+          <span className="crumb-sep">/</span>
+          <span className="crumb-current">{t(lang, "nav.standings")}</span>
+        </>
+      );
+    }
+    if (activeTab === "mysubs") {
+      return (
+        <>
+          <span className="crumb-sep">/</span>
+          {route.kind === "problem" && props.onNavigateProblems ? (
+            <a onClick={props.onNavigateProblems} title={lang === "zh" ? "返回比赛题目列表" : "Contest problems"}>
+              {route.contest.name}
+            </a>
+          ) : route.kind === "problems" ? (
+            <span>{route.contest.name}</span>
+          ) : null}
+          <span className="crumb-sep">/</span>
+          <span className="crumb-current">{t(lang, "nav.mysubs")}</span>
+        </>
+      );
+    }
+    if (activeTab === "login") {
+      return (
+        <>
+          <span className="crumb-sep">/</span>
+          <span className="crumb-current">{t(lang, "nav.login")}</span>
+        </>
+      );
+    }
+    if (route.kind === "contests") return null;
+    if (route.kind === "settings") {
+      return (
+        <>
+          <span className="crumb-sep">/</span>
+          <span className="crumb-current">{t(lang, "nav.settings")}</span>
+        </>
+      );
+    }
+    if (route.kind === "stats") {
+      return (
+        <>
+          <span className="crumb-sep">/</span>
+          <span className="crumb-current">{t(lang, "nav.statistics")}</span>
+        </>
+      );
+    }
+    if (route.kind === "friends") {
+      return (
+        <>
+          <span className="crumb-sep">/</span>
+          <span className="crumb-current">{t(lang, "nav.friends")}</span>
+        </>
+      );
+    }
+    if (route.kind === "problems") {
+      return (
+        <>
+          <span className="crumb-sep">/</span>
+          <span className="crumb-current">{route.contest.name}</span>
+        </>
+      );
+    }
+    if (route.kind === "problem") {
+      return (
+        <>
+          <span className="crumb-sep">/</span>
+          <a
+            onClick={props.onNavigateProblems}
+            title={lang === "zh" ? "返回比赛题目列表" : "Return to contest problems list"}
+          >
+            {route.contest.name}
+          </a>
+          <span className="crumb-sep">/</span>
+          <span className="crumb-current">{route.problem.index}. {route.problem.name}</span>
+        </>
+      );
+    }
+    return null;
   })();
+
   return (
     <div className="topbar">
-      <button className="nav-btn" disabled={!props.canBack} onClick={props.onBack} title="Back">‹</button>
-      <button className="nav-btn" disabled={!props.canForward} onClick={props.onForward} title="Forward">›</button>
-      <button className="nav-btn" onClick={props.onRefresh} title="Refresh">↻</button>
-      <button className="nav-btn" onClick={props.onHome} title="Home">⌂</button>
-      <span className="brand" onClick={props.onHome}>cfapp</span>
-      <span className="crumbs">/ {crumbs}</span>
+      <button className="nav-btn" disabled={!props.canBack} onClick={props.onBack} title={lang === "zh" ? "后退" : "Back"}>‹</button>
+      <button className="nav-btn" disabled={!props.canForward} onClick={props.onForward} title={lang === "zh" ? "前进" : "Forward"}>›</button>
+      <button className="nav-btn" onClick={props.onRefresh} title={lang === "zh" ? "刷新当前页面" : "Refresh"}>↻</button>
+      <button className="nav-btn" onClick={props.onHome} title={lang === "zh" ? "返回比赛主页" : "Contests Home"}>⌂</button>
+      <span className="brand" onClick={props.onHome} title={lang === "zh" ? "返回比赛主页" : "Contests Home"}>cfapp</span>
+      <span className="crumbs">{crumbs}</span>
       <span className="spacer" />
       <AuthIndicator onLogin={props.onOpenLogin} onLogout={props.onLogout} />
       <button className="theme-toggle" onClick={props.onToggleTheme} title="Toggle theme">
@@ -50,9 +148,12 @@ export function BottomBar(props: {
   active: BottomTab | null;
   activeRoute?: Route["kind"];
   hasContest: boolean;
+  contentLabel?: string;
   onSwitch: (tab: Exclude<BottomTab, "login">) => void;
   onMain: () => void;
+  onNavigateProblems?: () => void;
   onNavigateStats: () => void;
+  onNavigateFriends: () => void;
 }) {
   const [lang] = useLang();
   const btn = (label: string, key: Exclude<BottomTab, "login"> | null, activeOverride?: boolean, onClickOverride?: () => void) => {
@@ -70,14 +171,26 @@ export function BottomBar(props: {
   };
   return (
     <div className="tabbar">
-      {btn(t(lang, "bottom.main"), null, props.active === null && props.activeRoute !== "stats")}
+      {btn(
+        props.contentLabel || t(lang, "bottom.main"),
+        null,
+        props.active === null && props.activeRoute !== "stats" && props.activeRoute !== "friends",
+        props.onMain
+      )}
+      {props.hasContest && props.activeRoute === "problem" && props.onNavigateProblems && (
+        btn(
+          lang === "zh" ? "题单" : "Problems",
+          null,
+          false,
+          props.onNavigateProblems
+        )
+      )}
       <span className="tab-divider" />
       {btn(t(lang, "bottom.submit"), "submit")}
       {btn(t(lang, "bottom.standings"), "standings")}
       {btn(t(lang, "bottom.mysubs"), "mysubs")}
-      {/* Stats is a main-app page, not a CF tab. Only highlight it when no CF
-          tab is overlaid — otherwise page:stats + tab:mysubs lights both
-          purple pills and they look "stuck together" on the right. */}
+      <span className="tab-divider" />
+      {btn(t(lang, "bottom.friends"), null, props.active === null && props.activeRoute === "friends", props.onNavigateFriends)}
       {btn(t(lang, "bottom.stats"), null, props.active === null && props.activeRoute === "stats", props.onNavigateStats)}
     </div>
   );

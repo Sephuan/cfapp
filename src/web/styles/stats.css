@@ -554,7 +554,7 @@
   transition: all 0.12s;
 }
 .rc-chip:hover { border-color: var(--accent); color: var(--text); }
-.rc-chip.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+.rc-chip.active { background: var(--accent); color: var(--accent-contrast, #fff); border-color: var(--accent); }
 
 .rc-svg { display: block; width: 100%; user-select: none; touch-action: none; }
 .rc-axis-label {

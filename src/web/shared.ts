@@ -5,7 +5,8 @@ export type Route =
   | { kind: "problems"; contest: Contest }
   | { kind: "problem"; contest: Contest; problem: Problem }
   | { kind: "settings" }
-  | { kind: "stats" };
+  | { kind: "stats" }
+  | { kind: "friends" };
 
 export type BottomTab = "submit" | "standings" | "mysubs" | "login";
 
@@ -16,7 +17,7 @@ export type NavState = { page: Route; tab: BottomTab | null };
 
 // A "content" page is a problem statement or a contest's problem list — the
 // two things the bottom "Main" button returns you to. The contests list,
-// Settings and Stats are navigation chrome, not content.
+// Settings, Stats and Friends are navigation chrome, not content.
 export function isContentRoute(route: Route): boolean {
   return route.kind === "problem" || route.kind === "problems";
 }
@@ -31,7 +32,7 @@ export function sameRoute(a: Route, b: Route): boolean {
     const bb = b as typeof a;
     return a.contest.id === bb.contest.id && a.problem.index === bb.problem.index;
   }
-  return true; // contests / settings / stats — kind equality is enough
+  return true; // contests / settings / stats / friends — kind equality is enough
 }
 
 // Target for the bottom "Main" button. Distinct from the two topbar buttons —
@@ -56,7 +57,7 @@ export function mainReturnRoute(present: NavState, past: NavState[]): Route {
 //   problem  → that contest's problem list
 //   problems → the contest list (home)
 //   contests → null (already at the top)
-//   settings / stats → the contest list (home)
+//   settings / stats / friends → the contest list (home)
 // Deliberately STRUCTURAL, not history-based: stepping up must never land on a
 // Standings / Submit / My-subs tab the user merely passed through. Returns null
 // when there is nowhere further up to go.
@@ -68,17 +69,17 @@ export function upRoute(route: Route): Route | null {
 
 // Target for the topbar Back (‹) button. Two regimes:
 //  - Overlay context — a CF tab is open (present.tab), OR the page itself is a
-//    Settings / Stats overlay. Back closes the overlay and returns you to the
+//    Settings / Stats / Friends overlay. Back closes the overlay and returns you to the
 //    content page you opened it from: the nearest problem / problem-list in
 //    history (mainReturnRoute). It NEVER lands on a Standings / Submit / My-subs
 //    tab, and never structurally jumps home while a content page is still
-//    reachable. Settings and Stats live here, not in upRoute, because they are
+//    reachable. Settings, Stats and Friends live here, not in upRoute, because they are
 //    overlays you drop into from any depth — not rungs on the page ladder.
 //  - Content hierarchy — problem / problems / contests. Back steps up exactly
 //    one structural level via upRoute (problem → problems → contests → null).
 // Returns null only at the very top with nowhere further up (contests, no tab).
 export function backRoute(present: NavState, past: NavState[]): Route | null {
-  if (present.tab || present.page.kind === "settings" || present.page.kind === "stats") {
+  if (present.tab || present.page.kind === "settings" || present.page.kind === "stats" || present.page.kind === "friends") {
     return mainReturnRoute(present, past);
   }
   return upRoute(present.page);
@@ -174,4 +175,5 @@ export type CfFrameHandle = {
   zoomOut: () => void;
   zoomReset: () => void;
   getWebview: () => any;
+  extractCode?: () => Promise<string | null>;
 };

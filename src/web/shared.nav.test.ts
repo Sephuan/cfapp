@@ -25,6 +25,7 @@ const problem = (contestId: number, index: string): Problem => ({
 const rContests: Route = { kind: "contests" };
 const rSettings: Route = { kind: "settings" };
 const rStats: Route = { kind: "stats" };
+const rFriends: Route = { kind: "friends" };
 const rProblems = (id: number): Route => ({ kind: "problems", contest: contest(id) });
 const rProblem = (id: number, idx: string): Route => ({ kind: "problem", contest: contest(id), problem: problem(id, idx) });
 
@@ -37,10 +38,11 @@ test("isContentRoute: problem and problems are content", () => {
   expect(isContentRoute(rProblems(1))).toBe(true);
 });
 
-test("isContentRoute: contests / settings / stats are not content", () => {
+test("isContentRoute: contests / settings / stats / friends are not content", () => {
   expect(isContentRoute(rContests)).toBe(false);
   expect(isContentRoute(rSettings)).toBe(false);
   expect(isContentRoute(rStats)).toBe(false);
+  expect(isContentRoute(rFriends)).toBe(false);
 });
 
 // ---- sameRoute ----
@@ -48,11 +50,13 @@ test("isContentRoute: contests / settings / stats are not content", () => {
 test("sameRoute: different kinds never match", () => {
   expect(sameRoute(rContests, rSettings)).toBe(false);
   expect(sameRoute(rProblem(1, "A"), rProblems(1))).toBe(false);
+  expect(sameRoute(rFriends, rStats)).toBe(false);
 });
 
-test("sameRoute: contests/settings/stats match on kind alone", () => {
+test("sameRoute: contests/settings/stats/friends match on kind alone", () => {
   expect(sameRoute(rContests, { kind: "contests" })).toBe(true);
   expect(sameRoute(rStats, { kind: "stats" })).toBe(true);
+  expect(sameRoute(rFriends, { kind: "friends" })).toBe(true);
 });
 
 test("sameRoute: problems compares contest id", () => {
@@ -145,6 +149,11 @@ test("backRoute: Stats overlay opened from a problem → back to that problem, N
   // problem, not jump straight to the contest list.
   const past = [nav(rContests), nav(rProblems(1)), nav(rProblem(1, "A"))];
   expect(backRoute(nav(rStats), past)).toEqual(rProblem(1, "A"));
+});
+
+test("backRoute: Friends overlay opened from a problem → back to that problem", () => {
+  const past = [nav(rContests), nav(rProblems(1)), nav(rProblem(1, "A"))];
+  expect(backRoute(nav(rFriends), past)).toEqual(rProblem(1, "A"));
 });
 
 test("backRoute: Settings overlay opened from a problem list → back to that list", () => {

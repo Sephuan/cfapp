@@ -77,10 +77,10 @@ export const AI_TARGET_PRESETS: string[] = [
 // Scope (agreed): navigation chrome + Settings page. Page bodies stay as-is.
 export type StrKey =
   // nav — topbar titles
-  | "nav.contests" | "nav.settings" | "nav.statistics"
+  | "nav.contests" | "nav.settings" | "nav.statistics" | "nav.friends"
   | "nav.submit" | "nav.standings" | "nav.mysubs" | "nav.login"
   // nav — bottom bar buttons
-  | "bottom.main" | "bottom.submit" | "bottom.standings" | "bottom.mysubs" | "bottom.stats"
+  | "bottom.main" | "bottom.submit" | "bottom.standings" | "bottom.mysubs" | "bottom.stats" | "bottom.friends"
   | "bottom.pickContest"
   // nav — theme toggle + auth
   | "theme.dark" | "theme.light"
@@ -157,6 +157,7 @@ const EN: Record<StrKey, string> = {
   "nav.contests": "Contests",
   "nav.settings": "Settings",
   "nav.statistics": "Statistics",
+  "nav.friends": "Friends",
   "nav.submit": "Submit",
   "nav.standings": "Standings",
   "nav.mysubs": "My submissions",
@@ -166,6 +167,7 @@ const EN: Record<StrKey, string> = {
   "bottom.standings": "Standings",
   "bottom.mysubs": "My subs",
   "bottom.stats": "Stats",
+  "bottom.friends": "Friends",
   "bottom.pickContest": "Pick a contest first",
   "contest.startTime": "Start",
   "theme.dark": "☾ dark",
@@ -356,6 +358,7 @@ const ZH: Record<StrKey, string> = {
   "nav.contests": "比赛",
   "nav.settings": "设置",
   "nav.statistics": "统计",
+  "nav.friends": "好友",
   "nav.submit": "提交",
   "nav.standings": "榜单",
   "nav.mysubs": "我的提交",
@@ -365,6 +368,7 @@ const ZH: Record<StrKey, string> = {
   "bottom.standings": "榜单",
   "bottom.mysubs": "我的提交",
   "bottom.stats": "统计",
+  "bottom.friends": "好友",
   "bottom.pickContest": "请先选择一个比赛",
   "contest.startTime": "开始",
   "theme.dark": "☾ 深色",

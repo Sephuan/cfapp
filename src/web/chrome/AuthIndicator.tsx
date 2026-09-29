@@ -51,8 +51,12 @@ export function AuthIndicator({ onLogin, onLogout }: { onLogin: () => void; onLo
       }
     };
     const heartbeat = setInterval(doPing, 30_000);
+    const unsub = (window as any).cfapp?.onLoginChanged?.(() => {
+      poll();
+    });
     return () => {
       clearInterval(heartbeat);
+      unsub?.();
       if (fastTimerRef.current) clearInterval(fastTimerRef.current);
     };
   }, []);

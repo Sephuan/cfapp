@@ -88,6 +88,13 @@ export interface UserInfo {
   rank: string | null;
   maxRank: string | null;
   avatar: string | null;
+  lastOnlineTimeSeconds?: number | null;
+  registrationTimeSeconds?: number | null;
+  friendOfCount?: number | null;
+  contribution?: number | null;
+  organization?: string | null;
+  country?: string | null;
+  city?: string | null;
 }
 
 export interface StatementJSON {

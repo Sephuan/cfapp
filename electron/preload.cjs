@@ -14,10 +14,14 @@ contextBridge.exposeInMainWorld("cfapp", {
    * returns: { ok, path?, canceled?, error? }
    */
   saveExport: (payload) => ipcRenderer.invoke("cfapp:save-export", payload),
-  /** @deprecated prefer saveExport — kept as alias */
-  openExport: (payload) =>
-    ipcRenderer.invoke("cfapp:save-export", {
-      base64: payload?.base64,
-      defaultName: payload?.filename,
-    }),
+  /** Explicitly sync Codeforces cookies from partition to disk */
+  syncLogin: () => ipcRenderer.invoke("cfapp:sync-login"),
+  /** Listen for live login/cookie updates */
+  onLoginChanged: (callback) => {
+    const handler = () => { try { callback(); } catch {} };
+    ipcRenderer.on("cfapp:login-changed", handler);
+    return () => {
+      try { ipcRenderer.removeListener("cfapp:login-changed", handler); } catch {}
+    };
+  },
 });

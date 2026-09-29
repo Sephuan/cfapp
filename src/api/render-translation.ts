@@ -13,6 +13,7 @@
 // final sweep that never leaves a token in the card.
 
 import katex from "katex";
+import { normalizeMathJaxColor } from "./html-parts/math";
 
 export function renderTranslationHtml(input: string): string {
   if (!input) return "";
@@ -30,7 +31,7 @@ export function renderTranslationHtml(input: string): string {
 
   const slots: string[] = [];
   const stash = (raw: string, displayMode: boolean) => {
-    const tex = normalizeMathBody(raw);
+    const tex = normalizeMathJaxColor(normalizeMathBody(raw)).replace(/\\require\{[^}]+\}/g, "");
     try {
       slots.push(
         katex.renderToString(tex, {

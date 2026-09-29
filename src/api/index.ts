@@ -39,6 +39,8 @@ export {
   extractLoggedInHandle,
   renderMathInHtml,
   normalizeFootnoteTex,
+  normalizeMathJaxColor,
+  normalizeMathJaxTex,
   parseStatementToJSON,
   parseStatementHtml,
   __mathTestInternals,
@@ -55,9 +57,12 @@ export {
   getProblemStatementStructured,
   ratingTier,
   getUserInfo,
+  getUsersInfo,
   getUserStatus,
   getUserRatingHistory,
+  getFriendsFromCf,
 } from "./cf-api";
+
 export {
   validateCodeforcesSession,
   login,

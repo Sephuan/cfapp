@@ -7,7 +7,12 @@
 import { test, expect, describe } from "bun:test";
 import { __mathTestInternals } from "./api";
 
-const { renderMathInHtml, normalizeFootnoteTex } = __mathTestInternals;
+const {
+  renderMathInHtml,
+  normalizeFootnoteTex,
+  normalizeMathJaxColor,
+  normalizeMathJaxTex,
+} = __mathTestInternals;
 
 // Pull every data-tex="..." out of the rendered HTML, in document order.
 function texChunks(html: string): string[] {
@@ -158,5 +163,61 @@ describe("renderMathInHtml — bug #4: adjacent inline formulas (2234A regressio
     // the prose must NOT have been captured as a tex chunk
     for (const c of texChunks(out)) expect(c).not.toContain("denotes");
     expect(out).toContain("denotes the remainder when");
+  });
+});
+
+describe("renderMathInHtml — bug #5: MathJax \\color scoping (Round 1111 Div 2 / 2247C regression)", () => {
+  test("normalizeMathJaxColor transforms \\color{red}{content} to \\textcolor{red}{content}", () => {
+    const raw = "[\\color{red}{1, 0}] \\rightarrow [\\color{red}{0, 1}]";
+    expect(normalizeMathJaxColor(raw)).toBe(
+      "[\\textcolor{red}{1, 0}] \\rightarrow [\\textcolor{red}{0, 1}]"
+    );
+  });
+
+  test("normalizeMathJaxColor handles optional model [rgb]", () => {
+    expect(normalizeMathJaxColor("\\color[rgb]{1,0,0}{text}")).toBe(
+      "\\textcolor[rgb]{1,0,0}{text}"
+    );
+  });
+
+  test("normalizeMathJaxColor leaves LaTeX-style 1-argument switches untouched", () => {
+    expect(normalizeMathJaxColor("{\\color{red} 1, 0}")).toBe("{\\color{red} 1, 0}");
+    expect(normalizeMathJaxColor("\\color{red} 1, 0")).toBe("\\color{red} 1, 0");
+  });
+
+  test("normalizeMathJaxColor handles nested braces and nested colors", () => {
+    expect(normalizeMathJaxColor("\\color{red}{\\mathbf{a}_{1} + \\frac{1}{2}}")).toBe(
+      "\\textcolor{red}{\\mathbf{a}_{1} + \\frac{1}{2}}"
+    );
+    expect(normalizeMathJaxColor("\\color{red}{A \\color{blue}{B} C}")).toBe(
+      "\\textcolor{red}{A \\textcolor{blue}{B} C}"
+    );
+  });
+
+  test("normalizeMathJaxColor ignores other commands starting with \\color", () => {
+    expect(normalizeMathJaxColor("\\colorbox{red}{box}")).toBe("\\colorbox{red}{box}");
+  });
+
+  test("Round 1111 Div 2 (2247C) does not leak red onto brackets or arrows", () => {
+    const src = "<p>This operation transforms $$$a$$$ as follows: $$$[\\color{red}{1, 0}] \\rightarrow [\\color{red}{0, 1}]$$$.</p>";
+    const out = renderMathInHtml(src);
+
+    // data-tex reflects the normalized LaTeX
+    expect(texChunks(out)).toEqual([
+      "a",
+      "[\\textcolor{red}{1, 0}] \\rightarrow [\\textcolor{red}{0, 1}]",
+    ]);
+
+    // In KaTeX HTML, brackets and arrow must NOT have color:red style
+    expect(out).toContain('<span class="mopen">[</span>');
+    expect(out).toContain('<span class="mclose">]</span>');
+    expect(out).toContain('<span class="mrel">→</span>');
+
+    // Only numbers / inner content are styled with color:red
+    expect(out).toContain('style="color:red;"');
+    // Ensure brackets and arrow are never styled with red
+    expect(out).not.toContain('<span class="mopen" style="color:red;">');
+    expect(out).not.toContain('<span class="mclose" style="color:red;">');
+    expect(out).not.toContain('<span class="mrel" style="color:red;">');
   });
 });

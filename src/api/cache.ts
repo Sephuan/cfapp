@@ -56,9 +56,15 @@ export function setCached<T>(key: string, data: T): void {
 
 export async function updateCacheIfNeeded<T>(key: string, fetcher: () => Promise<T>, force = false): Promise<T> {
   if (force) {
-    const data = await fetcher();
-    setCached(key, data);
-    return data;
+    try {
+      const data = await fetcher();
+      setCached(key, data);
+      return data;
+    } catch (err) {
+      const fallback = getCached<T>(key);
+      if (fallback != null) return fallback;
+      throw err;
+    }
   }
   const entry = cache.get(key);
   if (entry && Date.now() - entry.timestamp < CACHE_TTL) {

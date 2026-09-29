@@ -19,7 +19,7 @@ if (!result.success) {
 }
 
 mkdirSync(join(OUT, "styles"), { recursive: true });
-for (const css of ["themes.css", "base.css", "problem.css", "settings.css", "stats.css", "native-cf.css"]) {
+for (const css of ["themes.css", "base.css", "problem.css", "settings.css", "stats.css", "friends.css", "native-cf.css"]) {
   cpSync(join(ROOT, "src/web/styles", css), join(OUT, "styles", css));
 }
 
