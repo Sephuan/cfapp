@@ -4,6 +4,8 @@
 
 A Codeforces client with a polished web UI: contest/problem browser, server-rendered LaTeX (KaTeX), inline AI translation with persistent annotations, optional auto-translate (full / section / paragraph) with rate limits, statement export and image copy, a syntax-highlighted code editor with autosave, native standings and submission-history pages, an interactive stats dashboard, per-role fonts (including custom uploads), color themes and translation-annotation palettes, and an embedded Codeforces verification flow for real submissions.
 
+**Experimental Rust desktop client:** run `./bin/cfapp-gpui` or see [native/README.md](native/README.md). It uses GPUI 0.3 without Bun or Electron, with a friends dashboard, five palettes, problem notes and VS Code integration. On Linux, embedded WebKitGTK handles sign-in, verification and background statement loading. The editor defaults to the bottom of a resizable split. A separate submission page can fill the official form for you to review and submit manually. The features and commands below describe the original client.
+
 ## What's new in 1.3.8
 
 - **Friends & Following Dashboard**: browse followed friends, search any Codeforces handle, inspect live online status, real-time ratings, and recent submissions.
