@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+# Build and launch the standalone Rust client from any working directory.
+set -eu
+root=$(cd -- "$(dirname -- "$0")/.." && pwd)
+if ! command -v cargo >/dev/null; then
+  export PATH="${CARGO_HOME:-$HOME/.cargo}/bin:$PATH"
+fi
+if ! command -v cargo >/dev/null; then
+  echo 'Rust stable is required. See native/README.md.' >&2
+  exit 1
+fi
+features=()
+if [[ $(uname -s) == Linux && -z ${WAYLAND_DISPLAY:-} && -n ${DISPLAY:-} ]]; then
+  features=(--features x11)
+fi
+exec cargo run --manifest-path "$root/native/Cargo.toml" --locked --release "${features[@]}" -- "$@"
